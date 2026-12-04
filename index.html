@@ -742,7 +742,6 @@ function renderHome(){
         <span class="ic" style="background:${s.color}">${ic(s.svg)}</span>
         <span class="t">${s.name}</span><span class="s">${mk ? `<b data-n="${n}">${fmt(n)}</b> ${esc(pretty(mk))}` : periodLabel()}</span></button>`;
     }).join('')}</div>
-    ${TG_TOKEN && !localStorage.gm_tg_chat ? `<button class="tgbig" onclick="tgOneTap()">${ic('tg')} Connect Telegram</button>` : ''}
     <div class="under">${filterBar()}
       <button class="tgsend" onclick="sendFull()" title="Send full report to Telegram" aria-label="Send full report to Telegram">${ic('tg')}</button></div></div>`;
 }
