@@ -279,6 +279,8 @@ tr.isnew td{background:#fdecea!important}tr.isnew td:first-child{box-shadow:inse
 .newbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fdecea;border:1px solid #f3c4bf;color:#9c2f26;border-radius:16px;padding:10px 14px;margin:0 0 12px;font-weight:700;font-size:14px}
 .newbar button{border:0;background:#d9443a;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 /* settings */
+.tgbig{display:flex;align-items:center;justify-content:center;gap:10px;margin:18px auto 0;border:0;border-radius:999px;padding:14px 26px;background:#2AABEE;color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(42,171,238,.3)}
+.tgbig svg.i{width:20px;height:20px;stroke:#fff}
 .setbox{max-width:520px;width:calc(100vw - 30px)}
 .sset{border:1px solid #ece7df;border-radius:16px;padding:12px 14px;margin:10px 0;background:#fff}
 .sset h4{margin:0 0 8px;font-size:15px}
@@ -301,7 +303,7 @@ tr.isnew td{background:#fdecea!important}tr.isnew td:first-child{box-shadow:inse
     <button class="iconbtn" id="bellBtn" onclick="openPending()" title="Pending"></button>
     <button class="pill" id="syncPill" style="display:none" onclick="openSync()"></button>
     <span class="pill"><span id="srvDot" class="dot"></span><span id="srvTxt">Connecting…</span></span>
-    <button class="iconbtn tgi" id="tgBtn" onclick="openTg()" title="Connect Telegram"></button>
+    <button class="iconbtn tgi" id="tgBtn" onclick="tgOneTap()" title="Connect Telegram"></button>
     <button class="iconbtn" id="setBtn" onclick="openSettings()" title="Settings"></button>
     <button class="iconbtn" id="refBtn" onclick="loadAll(true)" title="Refresh"></button>
   </div>
@@ -345,6 +347,12 @@ tr.isnew td{background:#fdecea!important}tr.isnew td:first-child{box-shadow:inse
 /* ========= CONFIG ========= */
 let TG_TOKEN = '';   // the GM's own bot token: typed once in Settings, kept only on this device (never in this public file)
 try { const t = localStorage.gm_tg_token; if(typeof t==='string' && /^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(t)) TG_TOKEN = t; } catch(e){}
+/* the company bot token, locked with the GM code: only a phone that has the GM code can open it (this file is public) */
+const TG_SEALED = 'dy7iPr3xcMtuYBqszk0IZe6NAlMyPvK0AiaYEvjEfhBIsMksGAkV62yqbfdl2Ox1z67lIDmG5Go37TburkpPKHFPixskrlxFAeY=';
+async function tgUnseal(){
+  if(TG_TOKEN) return; const k = gmKey(); if(!k || !window.crypto || !crypto.subtle) return;
+  try { const t = await decryptB64(TG_SEALED, k); if(/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(t)){ TG_TOKEN = t; applySet(); tgPrep(); } } catch(e){}
+}
 let SET = { sound:true, blink:true, tgNew:true };
 try { Object.assign(SET, JSON.parse(localStorage.gm_set || '{}')); } catch(e){}
 function saveSet(){ try { localStorage.gm_set = JSON.stringify(SET); } catch(e){} applySet(); }
@@ -501,7 +509,31 @@ function renderSrv(ok){
 }
 
 /* ---------- outside the office: encrypted copy through the Google relay ---------- */
-const remote = {hash:{}, at:{}, val:{}};
+const remote = {hash:{}, at:{}, val:{}, raw:{}};
+/* last copy kept on the phone (still encrypted), so the app opens instantly and only downloads what changed */
+let idbP = null;
+function idb(){ if(!idbP) idbP = new Promise((res, rej) => { try { const r = indexedDB.open('tadegg-gm', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch(e){ rej(e); } }); return idbP; }
+async function idbGet(k){ try { const db = await idb(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch(e){ return null; } }
+async function idbSet(k, v){ try { const db = await idb(); await new Promise(res => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = res; }); } catch(e){} }
+function applyRemote(){
+  const st = remote.val._status;
+  state.sync = st && st.sync && !st.sync.error ? st.sync : null;
+  ALL.forEach(a => {
+    if(Array.isArray(remote.val[a.col])){ state.data[a.col] = remote.val[a.col]; delete state.errors[a.col]; }
+    else if(st){ state.data[a.col] = []; delete state.errors[a.col]; }
+    else { delete state.data[a.col]; state.errors[a.col] = 'not in the office copy'; }
+  });
+  return !!st;
+}
+async function cacheLoad(){
+  if(mode !== 'remote') return;
+  const key = gmKey(), raw = key && await idbGet('copy');
+  if(!raw || typeof raw !== 'object') return;
+  for(const [k, it] of Object.entries(raw)){
+    try { remote.val[k] = JSON.parse(await decryptB64(it.data, key)); remote.hash[k] = it.hash; remote.at[k] = it.at; remote.raw[k] = it; } catch(e){}
+  }
+  if(applyRemote()){ renderSrv(true); render(); }
+}
 function canRemote(){ return !!(RELAY_URL && RELAY_URL.indexOf('http')===0 && window.crypto && crypto.subtle && window.isSecureContext); }
 function gmKey(){ const k = localStorage.gm_key; return (typeof k==='string' && /^[A-Za-z0-9]{32}$/.test(k)) ? k : ''; }
 async function sha256hex(s){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2,'0')).join(''); }
@@ -538,19 +570,15 @@ async function loadRemote(){
     else state.remoteErr = 'Relay problem: ' + (err || 'no answer');
     return Object.keys(remote.val).length > 0;
   }
-  let bad = 0;
+  let bad = 0, changed = false;
   for(const [k, it] of Object.entries(j.items || {})){
-    if(it.same){ remote.at[k] = it.at; continue; }
-    try { remote.val[k] = JSON.parse(await decryptB64(it.data, key)); remote.hash[k] = it.hash; remote.at[k] = it.at; }
+    if(it.same){ remote.at[k] = it.at; if(remote.raw[k]) remote.raw[k].at = it.at; continue; }
+    try { remote.val[k] = JSON.parse(await decryptB64(it.data, key)); remote.hash[k] = it.hash; remote.at[k] = it.at; remote.raw[k] = {data: it.data, hash: it.hash, at: it.at}; changed = true; }
     catch(e){ bad++; }
   }
   const st = remote.val._status;
-  state.sync = st && st.sync && !st.sync.error ? st.sync : null;
-  ALL.forEach(a => {
-    if(Array.isArray(remote.val[a.col])){ state.data[a.col] = remote.val[a.col]; delete state.errors[a.col]; }
-    else if(remote.val._status){ state.data[a.col] = []; delete state.errors[a.col]; }   // table not used by the office (e.g. Warehouse) = empty
-    else { delete state.data[a.col]; state.errors[a.col] = 'not in the office copy'; }
-  });
+  applyRemote();
+  if(changed) idbSet('copy', remote.raw);
   if(!st){ state.remoteErr = bad ? 'Copy could not be opened' : 'The office has not sent a copy yet'; return false; }
   return true;
 }
@@ -564,11 +592,11 @@ function showCode(msg){
 function saveCode(){
   const v = $('codeIn').value.replace(/\s+/g,'');
   if(!/^[A-Za-z0-9]{32}$/.test(v)){ $('codeMsg').textContent = 'The code is 32 letters and numbers. Please check it.'; return; }
-  localStorage.gm_key = v; remote.hash = {}; remote.val = {}; remote.at = {};
-  closeModal('codeModal'); loadAll(true);
+  localStorage.gm_key = v; remote.hash = {}; remote.val = {}; remote.at = {}; remote.raw = {}; idbSet('copy', null);
+  closeModal('codeModal'); tgUnseal(); loadAll(true);
 }
 function forgetDevice(){
-  localStorage.removeItem('gm_key'); localStorage.removeItem('gm_relay'); RELAY_URL = ''; remote.hash = {}; remote.val = {}; remote.at = {};
+  localStorage.removeItem('gm_key'); localStorage.removeItem('gm_relay'); RELAY_URL = ''; remote.hash = {}; remote.val = {}; remote.at = {}; remote.raw = {}; idbSet('copy', null);
   ALL.forEach(a => { delete state.data[a.col]; });
   closeModal('pendModal'); toast('This device no longer has the access code'); loadAll(false);
 }
@@ -714,6 +742,7 @@ function renderHome(){
         <span class="ic" style="background:${s.color}">${ic(s.svg)}</span>
         <span class="t">${s.name}</span><span class="s">${mk ? `<b data-n="${n}">${fmt(n)}</b> ${esc(pretty(mk))}` : periodLabel()}</span></button>`;
     }).join('')}</div>
+    ${TG_TOKEN && !localStorage.gm_tg_chat ? `<button class="tgbig" onclick="tgOneTap()">${ic('tg')} Connect Telegram</button>` : ''}
     <div class="under">${filterBar()}
       <button class="tgsend" onclick="sendFull()" title="Send full report to Telegram" aria-label="Send full report to Telegram">${ic('tg')}</button></div></div>`;
 }
@@ -933,6 +962,22 @@ function openSync(){
     `<div class="row"><button class="btn-main" onclick="closeModal('pendModal')">Close</button></div>`;
   showModal('pendModal');
 }
+/* get the bot name early, so one tap can open Telegram straight away */
+async function tgPrep(){
+  if(!TG_TOKEN) return;
+  if(!localStorage.gm_tg_bot){ try { const me = await tg('getMe'); localStorage.gm_tg_bot = me.username; } catch(e){} }
+  tgBtnUpdate(); if(state.view==='home') render();
+}
+let tgCode = '';
+function tgOneTap(){
+  if(localStorage.gm_tg_chat){ openTg(); return; }
+  const bot = localStorage.gm_tg_bot;
+  if(!TG_TOKEN || !bot){ toast('Telegram is getting ready… try again in a few seconds'); tgPrep(); return; }
+  tgCode = 'gm' + Math.random().toString(36).slice(2,8);
+  window.open(`https://t.me/${bot}?start=${tgCode}`, '_blank');
+  toast('Press START in Telegram, then come back here');
+  startPoll(tgCode);
+}
 function tgBtnUpdate(){
   const b=$('tgBtn'), name=localStorage.gm_tg_name;
   if(localStorage.gm_tg_chat){ b.innerHTML = ic('tg') + '<span class="okdot"></span>'; b.title = 'Telegram connected: ' + (name||''); b.classList.add('ok'); }
@@ -1031,10 +1076,10 @@ async function openSettings(){
     <div class="sset"><h4>✈️ Telegram bot</h4>
       ${TG_TOKEN ? `
         <div class="srow"><span>Bot<small>${bot ? '@' + esc(bot) : 'checking…'}</small></span><span class="stag ok">Added</span></div>
-        <div class="srow"><span>Sends to<small>${chat ? esc(localStorage.gm_tg_name || chat) : 'Not connected to your chat yet'}</small></span>${chat ? `<button class="btn-sm" onclick="tgTest()">Send test</button>` : `<button class="btn-main" onclick="openTg()">Connect</button>`}</div>
+        <div class="srow"><span>Sends to<small>${chat ? esc(localStorage.gm_tg_name || chat) : 'Not connected to your chat yet'}</small></span>${chat ? `<button class="btn-sm" onclick="tgTest()">Send test</button>` : `<button class="btn-main" onclick="closeModal('setModal'); tgOneTap()">Connect</button>`}</div>
         ${swHtml('tgNew', 'Send new data to Telegram', 'When this dashboard finds new records')}
         <div class="srow"><span>Full report now</span><button class="btn-sm" onclick="sendFull()">Send</button></div>
-        <div class="srow"><span>Change or remove the bot</span><button class="btn-sm" onclick="tgRemoveBot()">Remove</button></div>`
+        ${localStorage.gm_tg_token ? `<div class="srow"><span>Change or remove the bot</span><button class="btn-sm" onclick="tgRemoveBot()">Remove</button></div>` : (chat ? `<div class="srow"><span>Stop sending to this chat</span><button class="btn-sm" onclick="tgDisconnect()">Disconnect</button></div>` : '')}`
       : `<p style="font-size:13.5px;margin:0 0 8px">1. In Telegram open <b>@BotFather</b>, send <b>/newbot</b> (or <b>/mybots</b> for your existing bot) and copy the <b>token</b>.<br>2. Paste it here. It stays only on this phone.</p>
         <input id="tgTok" class="tok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AAE…">
         <div class="row" style="margin-top:8px"><button class="btn-main" onclick="tgSaveToken()">Save bot</button></div>`}
@@ -1056,7 +1101,7 @@ async function tgSaveToken(){
 function tgRemoveBot(){
   if(!confirm('Remove the Telegram bot from this device?')) return;
   ['gm_tg_token','gm_tg_bot','gm_tg_chat','gm_tg_name'].forEach(k => localStorage.removeItem(k));
-  TG_TOKEN = ''; applySet(); tgBtnUpdate(); openSettings(); toast('Bot removed');
+  TG_TOKEN = ''; applySet(); tgUnseal(); tgBtnUpdate(); openSettings(); toast('Bot removed');
 }
 
 /* ---------- Telegram ---------- */
@@ -1098,7 +1143,7 @@ function startPoll(code){
   stopPoll();
   const t0 = Date.now();
   tgPoll = setInterval(async () => {
-    if(Date.now()-t0 > 180000){ stopPoll(); setWait('Timed out. Close and try again.'); return; }
+    if(Date.now()-t0 > 300000){ stopPoll(); setWait('Timed out. Close and try again.'); return; }
     try{
       const ups = await tg('getUpdates', {allowed_updates:'["message"]'});
       const u = ups.find(u => u.message && (u.message.text||'').trim() === `/start ${code}`);
@@ -1109,7 +1154,7 @@ function startPoll(code){
       localStorage.gm_tg_name = [c.first_name,c.last_name].filter(Boolean).join(' ') || c.title || c.username || String(c.id);
       await tg('getUpdates', {offset:u.update_id+1}).catch(()=>{});
       await tg('sendMessage', {chat_id:c.id, text:'✅ Tade GG GM Dashboard connected. Reports will arrive here.'}).catch(()=>{});
-      tgBtnUpdate(); closeModal('tgModal'); toast('Telegram connected ✓');
+      tgBtnUpdate(); closeModal('tgModal'); toast('Telegram connected ✓'); if(state.view==='home') render();
     }catch(e){
       if(e.code===409){ stopPoll(); setWait('Another program is reading this bot, so auto-connect is blocked. Tap "Enter chat ID instead".'); }
     }
@@ -1180,10 +1225,10 @@ async function sendFull(){
 /* ---------- start ---------- */
 applySet();
 render();
-readLinkKey().then(() => loadAll());
-setInterval(() => loadAll(), (HOSTED || APP) ? 2*REFRESH_MS : REFRESH_MS);
+readLinkKey().then(() => { cacheLoad().then(() => loadAll()); tgUnseal(); });
+setInterval(() => { if(document.visibilityState !== 'hidden') loadAll(); }, (HOSTED || APP) ? 30000 : 20000);
 if('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') loadAll(); });
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible'){ loadAll(); if(tgPoll && tgCode) startPoll(tgCode); } });
 </script>
 </body>
 </html>
