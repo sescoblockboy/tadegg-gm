@@ -269,6 +269,26 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
 .tblwrap,.panel{contain:content}
 @media(prefers-reduced-motion:reduce){.reddot::after{animation:none!important}}
 body.notg #tgBtn,body.notg .tgsend{display:none!important}
+/* new data the GM has not looked at yet */
+@keyframes gmBlink{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(217,68,58,.55)}50%{transform:scale(1.12);box-shadow:0 0 0 8px rgba(217,68,58,0)}}
+.newb{position:absolute;top:10px;left:12px;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:#d9443a;color:#fff;font-size:12.5px;font-weight:800;display:flex;align-items:center;justify-content:center;animation:gmBlink 1.2s ease-in-out infinite;z-index:2}
+.seg.sub button{position:relative}.seg.sub .newb,.nav .newb{position:absolute;top:-7px;right:-6px;left:auto;min-width:19px;height:19px;font-size:10.5px;padding:0 5px}
+.nav button{position:relative}
+body.noblink .newb{animation:none}
+tr.isnew td{background:#fdecea!important}tr.isnew td:first-child{box-shadow:inset 3px 0 0 #d9443a}
+.newbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fdecea;border:1px solid #f3c4bf;color:#9c2f26;border-radius:16px;padding:10px 14px;margin:0 0 12px;font-weight:700;font-size:14px}
+.newbar button{border:0;background:#d9443a;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+/* settings */
+.setbox{max-width:520px;width:calc(100vw - 30px)}
+.sset{border:1px solid #ece7df;border-radius:16px;padding:12px 14px;margin:10px 0;background:#fff}
+.sset h4{margin:0 0 8px;font-size:15px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;font-size:14px;border-top:1px solid #f3efe9}.srow:first-of-type{border-top:0}
+.srow small{display:block;color:var(--mute);font-size:12px}
+.sw{position:relative;width:46px;height:26px;flex:none}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;border-radius:99px;background:#d7d1c9;transition:.2s;cursor:pointer}
+.sw span::after{content:'';position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw input:checked+span{background:#5f8f62}.sw input:checked+span::after{left:23px}
+.setbox input.tok{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.stag{font-size:12px;font-weight:800;border-radius:99px;padding:3px 9px;background:#efebe4}.stag.ok{background:#e3f1e5;color:#2f7d4f}
 .pill.remote{cursor:pointer}
 .mbox .mono{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
 </style>
@@ -282,6 +302,7 @@ body.notg #tgBtn,body.notg .tgsend{display:none!important}
     <button class="pill" id="syncPill" style="display:none" onclick="openSync()"></button>
     <span class="pill"><span id="srvDot" class="dot"></span><span id="srvTxt">Connecting…</span></span>
     <button class="iconbtn tgi" id="tgBtn" onclick="openTg()" title="Connect Telegram"></button>
+    <button class="iconbtn" id="setBtn" onclick="openSettings()" title="Settings"></button>
     <button class="iconbtn" id="refBtn" onclick="loadAll(true)" title="Refresh"></button>
   </div>
 </div>
@@ -290,6 +311,7 @@ body.notg #tgBtn,body.notg .tgsend{display:none!important}
 <nav class="nav" id="nav"></nav>
 
 <div class="modal" id="tgModal" onclick="if(event.target===this){stopPoll();closeModal('tgModal')}"><div class="mbox" id="tgBody"></div></div>
+<div class="modal" id="setModal" onclick="if(event.target===this)closeModal('setModal')"><div class="mbox setbox" id="setBody"></div></div>
 <div class="modal" id="pendModal" onclick="if(event.target===this)closeModal('pendModal')"><div class="mbox" id="pendBody"></div></div>
 <div class="modal" id="loginModal"><div class="mbox">
   <h3>🔒 Sign in</h3>
@@ -321,7 +343,12 @@ body.notg #tgBtn,body.notg .tgsend{display:none!important}
   try { Object.defineProperty(window,'localStorage',{value:shim, configurable:true}); } catch(e){}
 })();
 /* ========= CONFIG ========= */
-const TG_TOKEN = '';
+let TG_TOKEN = '';   // the GM's own bot token: typed once in Settings, kept only on this device (never in this public file)
+try { const t = localStorage.gm_tg_token; if(typeof t==='string' && /^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(t)) TG_TOKEN = t; } catch(e){}
+let SET = { sound:true, blink:true, tgNew:true };
+try { Object.assign(SET, JSON.parse(localStorage.gm_set || '{}')); } catch(e){}
+function saveSet(){ try { localStorage.gm_set = JSON.stringify(SET); } catch(e){} applySet(); }
+function applySet(){ document.body.classList.toggle('noblink', !SET.blink); document.body.classList.toggle('notg', !TG_TOKEN); }
 const PB_URL = location.protocol.startsWith('http') ? location.origin : 'http://192.168.1.7:8090';
 const REFRESH_MS = 60000;
 let RELAY_URL = '';   // comes only from the GM's private link (#r=...), never stored in this public file
@@ -331,7 +358,7 @@ const APP = true;   // installed GM app: always uses the encrypted copy through 
 let mode = (HOSTED || APP) ? 'remote' : 'local';
 
 const SECTIONS = [
-  {id:'finance',    name:'Finance',    icon:'💰', svg:'wallet',  color:'#5b3d32', cols:[['fin_expenses','Expenses'],['fin_purchase','Purchases'],['fin_megazezn','Warehouse'],['fin_site','Site Finance']]},
+  {id:'finance',    name:'Finance',    icon:'💰', svg:'wallet',  color:'#5b3d32', cols:[['fin_purchase','Purchases'],['fin_site','Site Finance'],['fin_expenses','Expenses'],['fin_megazezn','Warehouse']]},
   {id:'arrival',    name:'Arrival',    icon:'🚚', svg:'truck',   color:'#5f9467', cols:[['inv_arrivals','Arrivals'],['arr_exam','Quality Exam']]},
   {id:'request',    name:'Request',    icon:'📄', svg:'file',    color:'#7b5142', cols:[['inv_requests','Requests'],['inv_order_log','Order Log']]},
   {id:'processing', name:'Processing', icon:'🏭', svg:'factory', color:'#a0713f', cols:[['fac_processing','Processing']]},
@@ -361,6 +388,7 @@ const ICONS = {
   p_natural:'<path d="M11.2 8.6c3.5-.1 6.3 2.6 6.3 6s-2.7 6-6.1 6-6.3-2.6-6.2-6c0-3.3 2.6-5.9 6-6z"/><path d="M11.4 8.7c-.2-2.2.6-4 2.4-5.2"/><path d="M13.8 3.5c2.3-1 4.9-.3 5.9 1.6-2.4 1.3-4.7.8-5.9-1.6z"/><path d="M8.3 13.2c.3-1 1-1.8 2-2.1"/>',
   p_washed:'<path d="M12 3.3c2.9 3.6 5.9 7.2 5.9 10.7 0 3.4-2.6 6.2-5.9 6.2s-6-2.8-5.9-6.3C6.2 10.4 9 7 12 3.3z"/><path d="M9.1 14.6c.8 1.2 2.2 1.6 3.5 1"/>',
   tg:'<path d="M20.6 4.3 3.4 11.1c-.9.4-.9 1.6.1 1.9l4.3 1.4 1.6 5c.3.8 1.3 1 1.9.4l2.4-2.3 4.3 3.2c.7.5 1.7.1 1.9-.8l2.9-13.4c.2-1-.8-1.8-1.7-1.4Z"/><path d="m7.8 14.4 9.4-6.3-6.9 7.2"/>',
+  gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   refresh:'<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
@@ -449,7 +477,7 @@ async function loadAll(manual){
   if(HOSTED || APP || (!anyOk && canRemote())){ mode = 'remote'; anyOk = await loadRemote(); needAuth = false; }
   else mode = 'local';
   renderSrv(anyOk);
-  if(anyOk){ if(!state.lastLoad) animNext = true; state.lastLoad = new Date(); }
+  if(anyOk){ if(!state.lastLoad) animNext = true; state.lastLoad = new Date(); newAlerts(); }
   state.needAuth = needAuth;
   if(needAuth && (manual || !anyOk)) showModal('loginModal');
   if(manual){ $('refBtn').classList.remove('spin'); toast(anyOk ? 'Updated ✓' : (mode==='remote' ? (state.remoteErr || 'Could not load') : 'Server not reachable')); }
@@ -520,6 +548,7 @@ async function loadRemote(){
   state.sync = st && st.sync && !st.sync.error ? st.sync : null;
   ALL.forEach(a => {
     if(Array.isArray(remote.val[a.col])){ state.data[a.col] = remote.val[a.col]; delete state.errors[a.col]; }
+    else if(remote.val._status){ state.data[a.col] = []; delete state.errors[a.col]; }   // table not used by the office (e.g. Warehouse) = empty
     else { delete state.data[a.col]; state.errors[a.col] = 'not in the office copy'; }
   });
   if(!st){ state.remoteErr = bad ? 'Copy could not be opened' : 'The office has not sent a copy yet'; return false; }
@@ -680,7 +709,8 @@ function renderHome(){
     <div class="tiles">${SECTIONS.map((s,i) => {
       const x0 = analyze(s.cols[0][0]), mk = x0.numKeys[0], n = mk ? x0.sums[mk] : 0;
       const hasPend = pend.some(p => p.a.sec.id===s.id);
-      return `<button class="tile" style="--d:${i}" onclick="openSection('${s.id}')">${hasPend?'<span class="reddot"></span>':''}
+      const nn = s.cols.reduce((t,[c]) => t + newCount(c), 0);
+      return `<button class="tile" style="--d:${i}" onclick="openSection('${s.id}')">${hasPend?'<span class="reddot"></span>':''}${nn ? `<span class="newb" title="${nn} new">${nn>99?'99+':nn}</span>` : ''}
         <span class="ic" style="background:${s.color}">${ic(s.svg)}</span>
         <span class="t">${s.name}</span><span class="s">${mk ? `<b data-n="${n}">${fmt(n)}</b> ${esc(pretty(mk))}` : periodLabel()}</span></button>`;
     }).join('')}</div>
@@ -692,7 +722,7 @@ function renderSection(s){
   const a = ALL.find(x => x.col===col), x = analyze(col);
   let h = `<div class="wrap"><div class="shead">
     <div class="stitle"><span class="ic" style="background:${s.color}">${ic(s.svg)}</span>${s.name}</div>
-    ${s.cols.length>1 ? `<div class="seg sub">${s.cols.map(([c,n]) => `<button class="${c===col?'on':''}" onclick="setSub('${s.id}','${c}')">${esc(n)}</button>`).join('')}</div>` : ''}
+    ${s.cols.length>1 ? `<div class="seg sub">${s.cols.map(([c,n]) => { const k = newCount(c); return `<button class="${c===col?'on':''}" onclick="setSub('${s.id}','${c}')">${esc(n)}${k ? `<span class="newb">${k>99?'99+':k}</span>` : ''}</button>`; }).join('')}</div>` : ''}
     ${filterBar()}</div>`;
   const procLbl = x.proc!=='all' ? ' · ' + (PROCS.find(p => p[0]===x.proc)||[])[1] : '';
   const deep = state.deep===col;
@@ -700,6 +730,8 @@ function renderSection(s){
       <div class="small">${periodLabel()}</div></div>
       <div class="rbtns">${deep ? `<button class="ghost" onclick="closeDeep()">‹<span class="lbl"> Back to summary</span></button>` : (x.all.length ? `<button class="ghost" onclick="openDeep('${col}')" title="Look deeper">🔍<span class="lbl"> Look deeper</span></button>` : '')}
       <button class="tgsend" onclick="sendOne('${col}')" title="Send this report to Telegram" aria-label="Send to Telegram">${ic('tg')}</button></div></div>`;
+  const hl = NEW.hl[col];
+  if(hl && hl.size) h += `<div class="newbar"><span>🔴 ${hl.size} new record${hl.size===1?'':'s'} since you last looked (highlighted)</span><button onclick="clearHl('${col}')">OK</button></div>`;
   if(state.errors[col]) return h + errBanner([col]) + '</div></div>';
   if(!x.all.length) return h + '<div class="empty">Nothing here yet.</div></div></div>';
   if(state.proc!=='all' && !x.procKey) h += `<div class="nofield">This report has no Natural / Washed field, so it shows everything.</div>`;
@@ -710,7 +742,7 @@ function renderSection(s){
     `<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin-top:6px"><span>${x.series[0].label}</span><span>${state.period==='custom' ? x.series[x.series.length-1].label : 'Today'}</span></div>` : '<div class="empty">No date field.</div>'}</div>
     <div class="box" style="--d:6"><h4>By ${x.statusKey ? esc(pretty(x.statusKey)) : 'category'}</h4>${breakdownHtml(x)}</div></div>`;
   h += `<div class="box" style="--d:7"><h4>Latest</h4>` + (x.recent.length ? `<div class="tblwrap"><table><tr>${x.cols.map(k => `<th>${esc(pretty(k))}</th>`).join('')}</tr>` +
-    x.recent.map(r => `<tr>${x.cols.map(k => { const v=esc(cell(r,k,x.dk)); return `<td title="${v}">${v}</td>`; }).join('')}</tr>`).join('') + '</table></div>'
+    x.recent.map(r => `<tr class="${isHl(col, r.id) ? 'isnew' : ''}">${x.cols.map(k => { const v=esc(cell(r,k,x.dk)); return `<td title="${v}">${v}</td>`; }).join('')}</tr>`).join('') + '</table></div>'
     : '<div class="empty">Nothing in this period.</div>') + '</div></div></div>';
   return h;
 }
@@ -718,13 +750,17 @@ function renderNav(){
   if(state.view==='home'){ $('nav').style.display='none'; return; }
   $('nav').style.display='flex';
   $('nav').innerHTML = `<button class="menu" onclick="goHome()"><span class="ci">${ic('grid')}</span><span class="l">Menu</span></button>` +
-    SECTIONS.map(s => `<button class="${state.view===s.id?'on':''}" onclick="openSection('${s.id}')"><span class="ci" style="background:${s.color}">${ic(s.svg)}</span><span class="l">${s.name}</span></button>`).join('');
+    SECTIONS.map(s => { const k = s.cols.reduce((t,[c]) => t + newCount(c), 0); return `<button class="${state.view===s.id?'on':''}" onclick="openSection('${s.id}')"><span class="ci" style="background:${s.color}">${ic(s.svg)}</span><span class="l">${s.name}</span>${k ? `<span class="newb">${k>99?'99+':k}</span>` : ''}</button>`; }).join('');
 }
 function render(){
   memo = {};
+  newViewStep();
   const pend = pendingList(), total = pend.reduce((t,p) => t+p.n, 0);
   $('bellBtn').innerHTML = ic('bell') + (total ? `<span class="count">${total>99?'99+':total}</span>` : '');
   $('refBtn').innerHTML = ic('refresh');
+  $('setBtn').innerHTML = ic('gear');
+  const tn = ALL.reduce((t,a) => t + newCount(a.col), 0);
+  document.title = (tn ? `(${tn}) ` : '') + 'Tade GG · GM Dashboard';
   const ae = document.activeElement, keepId = ae && ae.id, sel = ae && ae.selectionStart;
   document.body.dataset.proc = state.proc;
   $('main').className = animNext ? 'anim' : '';
@@ -783,7 +819,7 @@ function deepRows(x){
 }
 function recTable(x, rows, cls){
   return `<table><tr>${x.deepCols.map(k => `<th class="sort" onclick="deepSortBy('${k}')">${esc(pretty(k))}${state.deepSort&&state.deepSort.k===k?(state.deepSort.dir>0?' ▲':' ▼'):''}</th>`).join('')}</tr>` +
-    rows.map(r => `<tr class="click ${cls||''}" onclick="openRecord('${x.col}','${r.id}')">${x.deepCols.map(k => { const v=esc(cell(r,k,x.dk)); return `<td title="${v}">${v}</td>`; }).join('')}</tr>`).join('') + '</table>';
+    rows.map(r => `<tr class="click ${cls||''} ${isHl(x.col, r.id) ? 'isnew' : ''}" onclick="openRecord('${x.col}','${r.id}')">${x.deepCols.map(k => { const v=esc(cell(r,k,x.dk)); return `<td title="${v}">${v}</td>`; }).join('')}</tr>`).join('') + '</table>';
 }
 function deepBody(col){
   const x = analyze(col); x.col = col;
@@ -903,11 +939,132 @@ function tgBtnUpdate(){
   else { b.innerHTML = ic('tg'); b.title = 'Connect Telegram'; b.classList.remove('ok'); }
 }
 
+/* ---------- new data the GM has not seen ---------- */
+const NEW = { seen:{}, alerted:null, hl:{}, viewCol:null };
+function seenSet(col){
+  if(NEW.seen[col]) return NEW.seen[col];
+  let a = null; try { a = JSON.parse(localStorage['gm_seen_' + col] || 'null'); } catch(e){}
+  return NEW.seen[col] = Array.isArray(a) ? new Set(a) : null;
+}
+function seenSave(col){ try { localStorage['gm_seen_' + col] = JSON.stringify([...NEW.seen[col]]); } catch(e){} }
+function loaded(col){ return Array.isArray(state.data[col]) && !state.errors[col]; }
+function newIds(col){
+  if(!loaded(col)) return [];
+  const d = state.data[col], s = seenSet(col);
+  if(!s){ NEW.seen[col] = new Set(d.map(r => r.id)); seenSave(col); return []; }   // first time on this device: nothing is "new"
+  return d.filter(r => !s.has(r.id)).map(r => r.id);
+}
+const newCount = col => newIds(col).length;
+function markSeen(col){
+  if(!loaded(col)) return;
+  const ids = newIds(col);
+  if(ids.length){ NEW.hl[col] = NEW.hl[col] || new Set(); ids.forEach(i => NEW.hl[col].add(i)); }
+  NEW.seen[col] = new Set(state.data[col].map(r => r.id)); seenSave(col);
+}
+const isHl = (col, id) => !!(NEW.hl[col] && NEW.hl[col].has(id));
+function clearHl(col){ delete NEW.hl[col]; render(); }
+function curCol(){ if(state.view==='home') return null; const s = SECTIONS.find(x => x.id===state.view); return s ? (state.sub[s.id] || s.cols[0][0]) : null; }
+function newViewStep(){
+  const col = curCol();
+  if(NEW.viewCol && NEW.viewCol !== col) delete NEW.hl[NEW.viewCol];
+  NEW.viewCol = col;
+  if(col && document.visibilityState !== 'hidden') markSeen(col);
+}
+function markAllSeen(){ ALL.forEach(a => markSeen(a.col)); NEW.hl = {}; render(); toast('Everything marked as seen'); }
+/* beep + vibrate + Telegram when records arrive that were not alerted yet */
+function alertedLoad(){ if(NEW.alerted) return NEW.alerted; let o = {}; try { o = JSON.parse(localStorage.gm_alerted || '{}'); } catch(e){} return NEW.alerted = o; }
+function newAlerts(){
+  const al = alertedLoad(), fresh = [];
+  ALL.forEach(a => {
+    if(!loaded(a.col)) return;
+    const ids = newIds(a.col), had = new Set(al[a.col] || []);
+    const f = ids.filter(i => !had.has(i));
+    al[a.col] = ids;   // keep only what is still unseen
+    if(f.length) fresh.push({a, ids:f});
+  });
+  try { localStorage.gm_alerted = JSON.stringify(al); } catch(e){}
+  if(!fresh.length) return;
+  const n = fresh.reduce((t,x) => t + x.ids.length, 0);
+  if(SET.sound) beep();
+  try { if(navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch(e){}
+  toast(`🔴 ${n} new record${n===1?'':'s'}: ` + fresh.map(x => `${x.a.name} ${x.ids.length}`).join(', '));
+  if(SET.tgNew && TG_TOKEN && localStorage.gm_tg_chat) tgNewData(fresh).catch(() => {});
+}
+let actx = null;
+function audioReady(){ try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if(actx.state === 'suspended') actx.resume(); } catch(e){} }
+['pointerdown','keydown','touchstart'].forEach(ev => document.addEventListener(ev, audioReady, {passive:true}));
+function beep(){
+  try {
+    audioReady(); if(!actx) return;
+    const t0 = actx.currentTime;
+    [[880, 0], [1175, .18]].forEach(([f, d]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.35, t0 + d + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + .16);
+      o.start(t0 + d); o.stop(t0 + d + .18);
+    });
+  } catch(e){}
+}
+async function tgNewData(fresh){
+  let t = `<b>🔴 New data · Tade GG</b>\n`;
+  fresh.forEach(({a, ids}) => {
+    const x = analyze(a.col), rs = (state.data[a.col] || []).filter(r => ids.includes(r.id));
+    t += `\n<b>${a.sec.icon} ${esc(a.sec.name)} · ${esc(a.name)}</b>: ${ids.length} new\n`;
+    rs.slice(0, 5).forEach(r => t += '• ' + x.cols.slice(0, 4).map(k => esc(cell(r, k, x.dk))).filter(Boolean).join(' · ') + '\n');
+    if(rs.length > 5) t += `…and ${rs.length - 5} more\n`;
+  });
+  await tgSend(t + footer());
+}
+
+/* ---------- settings ---------- */
+const swHtml = (key, label, help) => `<div class="srow"><span>${label}${help ? `<small>${help}</small>` : ''}</span><label class="sw"><input type="checkbox" ${SET[key] ? 'checked' : ''} onchange="SET['${key}']=this.checked; saveSet(); render()"><span></span></label></div>`;
+async function openSettings(){
+  showModal('setModal');
+  const chat = localStorage.gm_tg_chat, bot = localStorage.gm_tg_bot, st = remote.val._status;
+  $('setBody').innerHTML = `<h3>⚙️ Settings</h3>
+    <div class="sset"><h4>🔴 New data alerts</h4>
+      ${swHtml('blink', 'Blink categories that have new data', 'Red number on Finance, Arrival… until you open them')}
+      ${swHtml('sound', 'Beep when new data arrives', 'Also vibrates the phone')}
+      <div class="srow"><span>Test the sound</span><button class="btn-sm" onclick="beep()">🔊 Beep</button></div>
+      <div class="srow"><span>Mark everything as seen</span><button class="btn-sm" onclick="markAllSeen()">✓ Mark all</button></div>
+    </div>
+    <div class="sset"><h4>✈️ Telegram bot</h4>
+      ${TG_TOKEN ? `
+        <div class="srow"><span>Bot<small>${bot ? '@' + esc(bot) : 'checking…'}</small></span><span class="stag ok">Added</span></div>
+        <div class="srow"><span>Sends to<small>${chat ? esc(localStorage.gm_tg_name || chat) : 'Not connected to your chat yet'}</small></span>${chat ? `<button class="btn-sm" onclick="tgTest()">Send test</button>` : `<button class="btn-main" onclick="openTg()">Connect</button>`}</div>
+        ${swHtml('tgNew', 'Send new data to Telegram', 'When this dashboard finds new records')}
+        <div class="srow"><span>Full report now</span><button class="btn-sm" onclick="sendFull()">Send</button></div>
+        <div class="srow"><span>Change or remove the bot</span><button class="btn-sm" onclick="tgRemoveBot()">Remove</button></div>`
+      : `<p style="font-size:13.5px;margin:0 0 8px">1. In Telegram open <b>@BotFather</b>, send <b>/newbot</b> (or <b>/mybots</b> for your existing bot) and copy the <b>token</b>.<br>2. Paste it here. It stays only on this phone.</p>
+        <input id="tgTok" class="tok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AAE…">
+        <div class="row" style="margin-top:8px"><button class="btn-main" onclick="tgSaveToken()">Save bot</button></div>`}
+    </div>
+    <div class="sset"><h4>📱 This device</h4>
+      <div class="srow"><span>Office copy<small>${st ? 'made ' + esc(ago(st.at) || '') : 'not loaded yet'}</small></span><button class="btn-sm" onclick="closeModal('setModal'); loadAll(true)">Refresh</button></div>
+      <div class="srow"><span>Remove the GM code from this phone</span><button class="btn-sm" onclick="if(confirm('Remove the access code from this device?')){ closeModal('setModal'); forgetDevice(); }">Remove</button></div>
+    </div>
+    <div class="row"><button class="btn-main" onclick="closeModal('setModal')">Done</button></div>`;
+  if(TG_TOKEN && !bot) { try { const me = await tg('getMe'); localStorage.gm_tg_bot = me.username; if($('setModal').classList.contains('show')) openSettings(); } catch(e){} }
+}
+async function tgSaveToken(){
+  const v = ($('tgTok').value || '').trim();
+  if(!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(v)){ toast('That does not look like a bot token'); return; }
+  const old = TG_TOKEN; TG_TOKEN = v;
+  try { const me = await tg('getMe'); localStorage.gm_tg_token = v; localStorage.gm_tg_bot = me.username; localStorage.removeItem('gm_tg_chat'); localStorage.removeItem('gm_tg_name'); applySet(); tgBtnUpdate(); toast('Bot @' + me.username + ' added ✓'); openTg(); }
+  catch(e){ TG_TOKEN = old; toast('Telegram did not accept the token: ' + e.message); }
+}
+function tgRemoveBot(){
+  if(!confirm('Remove the Telegram bot from this device?')) return;
+  ['gm_tg_token','gm_tg_bot','gm_tg_chat','gm_tg_name'].forEach(k => localStorage.removeItem(k));
+  TG_TOKEN = ''; applySet(); tgBtnUpdate(); openSettings(); toast('Bot removed');
+}
+
 /* ---------- Telegram ---------- */
-const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
+const tgApi = () => `https://api.telegram.org/bot${TG_TOKEN}`;
 let tgPoll = null;
 async function tg(method, params){
-  const r = await fetch(`${TG_API}/${method}`, {method:'POST', body:new URLSearchParams(params||{})});
+  if(!TG_TOKEN){ const e = new Error('No bot token. Open Settings and add your bot.'); e.code = 401; throw e; }
+  const r = await fetch(`${tgApi()}/${method}`, {method:'POST', body:new URLSearchParams(params||{})});
   const j = await r.json().catch(() => ({}));
   if(!j.ok){ const e=new Error(j.description || ('HTTP '+r.status)); e.code=j.error_code||r.status; throw e; }
   return j.result;
@@ -915,7 +1072,7 @@ async function tg(method, params){
 function stopPoll(){ if(tgPoll){ clearInterval(tgPoll); tgPoll=null; } }
 function setWait(t){ const el=$('tgWait'); if(el) el.textContent=t; }
 async function openTg(){
-  showModal('tgModal');
+  closeModal('setModal'); showModal('tgModal');
   const body = $('tgBody'), chat = localStorage.gm_tg_chat;
   if(chat){
     body.innerHTML = `<h3>✅ Telegram connected</h3><p>Reports are sent to <b>${esc(localStorage.gm_tg_name||chat)}</b>.</p>
@@ -1021,7 +1178,7 @@ async function sendFull(){
 }
 
 /* ---------- start ---------- */
-if(!TG_TOKEN) document.body.classList.add('notg');
+applySet();
 render();
 readLinkKey().then(() => loadAll());
 setInterval(() => loadAll(), (HOSTED || APP) ? 2*REFRESH_MS : REFRESH_MS);
