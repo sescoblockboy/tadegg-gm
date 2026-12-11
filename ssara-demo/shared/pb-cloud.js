@@ -35,21 +35,37 @@
   var SNAP = 'ssara_snap_' + WS, snapT = null;
   function snapSave() { clearTimeout(snapT); snapT = setTimeout(function () { try { localStorage.setItem(SNAP, JSON.stringify(cache || {})); } catch (e) {} }, 800); }
   function snapLoad() { try { var t = localStorage.getItem(SNAP); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  var lastEv = Date.now();
+  /* deletes that could not reach the cloud (no internet) wait here and are sent as soon as it is back */
+  var PDEL = 'ssara_pdel_' + WS;
+  function pdel() { try { return JSON.parse(localStorage.getItem(PDEL) || '[]'); } catch (e) { return []; } }
+  function pdelSet(a) { try { localStorage.setItem(PDEL, JSON.stringify(a)); } catch (e) {} }
+  function dropPending() { pdel().forEach(function (p) { if (cache && cache[p[0]]) delete cache[p[0]][p[1]]; }); }
+  var flushing = false;
+  async function flushDel() {
+    var a = pdel(); if (!a.length || flushing) return; flushing = true;
+    try { for (var i = 0; i < a.length; i++) { try { await http('DELETE', '/' + a[i][0] + '/' + a[i][1]); a[i] = null; } catch (e) { if (e.status) a[i] = null; else break; } } }
+    finally { pdelSet(a.filter(Boolean)); flushing = false; }
+  }
+  window.addEventListener('online', function () { flushDel(); });
   function start() {
     if (ready) return ready;
     ready = new Promise(function (res) {
       var done = false; function ok() { if (!done) { done = true; res(); } }
       var snap = snapLoad();
       if (snap && snap._meta) { cache = snap; ok(); }   // instant open from the saved copy
-      function full() { return http('GET', '').then(function (d) { cache = d || {}; return seed(); }).then(ok).catch(function () { cache = cache || {}; ok(); }); }
+      function full() { return http('GET', '').then(function (d) { cache = d || {}; dropPending(); return seed(); }).then(ok).catch(function () { cache = cache || {}; ok(); }); }
+      if (!done) full();   // first visit on this device: load right away (the live stream takes over after)
       try {
         es = new EventSource(ROOT + '.json');
-        es.addEventListener('put', function (ev) { var m = JSON.parse(ev.data); apply('put', m); if (m.path === '/' && !done) seed().then(ok, ok); });
-        es.addEventListener('patch', function (ev) { apply('patch', JSON.parse(ev.data)); });
+        es.addEventListener('keep-alive', function () { lastEv = Date.now(); });
+        es.addEventListener('put', function (ev) { lastEv = Date.now(); var m = JSON.parse(ev.data); apply('put', m); if (m.path === '/' && !done) seed().then(ok, ok); });
+        es.addEventListener('patch', function (ev) { lastEv = Date.now(); apply('patch', JSON.parse(ev.data)); });
         es.onerror = function () { if (!done) full(); };
       } catch (e) { full(); }
-      setTimeout(function () { if (!done) full(); }, 6000);
-      pollT = setInterval(function () { if (!es || es.readyState === 2) full().then(function () { Object.keys(subs).forEach(function (c) { emit(c, 'update', null); }); }); }, 15000);
+      setTimeout(function () { if (!done) full(); }, 3000);
+      setInterval(function () { if (es && Date.now() - lastEv > 75000 && navigator.onLine !== false) { try { es.close(); } catch (e) {} es = null; } }, 20000);
+      pollT = setInterval(function () { flushDel(); if (!es || es.readyState === 2) full().then(function () { Object.keys(subs).forEach(function (c) { emit(c, 'update', null); }); }); }, 15000);
     });
     return ready;
   }
@@ -69,7 +85,7 @@
     snapSave(); live();
     var parts = m.path.split('/').filter(Boolean);
     if (!cache) cache = {};
-    if (!parts.length) { if (kind === 'put') cache = m.data || {}; else Object.assign(cache, m.data || {}); snapSave(); Object.keys(subs).forEach(function (c) { emit(c, 'update', null); }); return; }
+    if (!parts.length) { if (kind === 'put') cache = m.data || {}; else Object.assign(cache, m.data || {}); dropPending(); snapSave(); Object.keys(subs).forEach(function (c) { emit(c, 'update', null); }); return; }
     var col = parts[0];
     if (parts.length === 1) { if (kind === 'put') cache[col] = m.data || {}; else { cache[col] = cache[col] || {}; Object.assign(cache[col], m.data || {}); } emit(col, 'update', null); return; }
     var id = parts[1]; cache[col] = cache[col] || {};
@@ -77,7 +93,10 @@
     if (parts.length === 2) {
       if (m.data === null) { delete cache[col][id]; emit(col, 'delete', shape(col, id, {})); return; }
       if (kind === 'put') cache[col][id] = m.data; else cache[col][id] = Object.assign(cache[col][id] || {}, m.data);
-    } else { var r = cache[col][id] = cache[col][id] || {}; r[parts[2]] = m.data; }
+    } else {
+      if (!had) { http('GET', '/' + col + '/' + id).then(function (d) { if (d) { cache[col][id] = d; snapSave(); emit(col, 'create', shape(col, id, d)); } }).catch(function () {}); return; }
+      cache[col][id][parts[2]] = m.data;
+    }
     emit(col, had ? 'update' : 'create', shape(col, id, cache[col][id]));
   }
 
@@ -114,11 +133,18 @@
   Coll.prototype.update = async function (id, data) {
     await start(); var cur = cache[this.name] && cache[this.name][id]; if (!cur) throw err(404, 'Not found');
     var upd = Object.assign(clean(data || {}), { updated: now() });
+    var still = await http('GET', '/' + this.name + '/' + id + '/created');
+    if (still === null && (await http('GET', '/' + this.name + '/' + id + '/updated')) === null) { delete cache[this.name][id]; snapSave(); emit(this.name, 'delete', shape(this.name, id, {})); throw err(404, 'This record was deleted'); }
     await http('PATCH', '/' + this.name + '/' + id, upd);
     cache[this.name][id] = Object.assign({}, cur, upd); snapSave();
     return shape(this.name, id, cache[this.name][id]);
   };
-  Coll.prototype.delete = async function (id) { await start(); await http('DELETE', '/' + this.name + '/' + id); if (cache[this.name]) delete cache[this.name][id]; snapSave(); return true; };
+  Coll.prototype.delete = async function (id) {
+    await start();
+    try { await http('DELETE', '/' + this.name + '/' + id); }
+    catch (e) { if (e.status) throw e; var a = pdel(); a.push([this.name, id]); pdelSet(a); }   // offline: sent when the internet is back
+    if (cache[this.name]) delete cache[this.name][id]; snapSave(); emit(this.name, 'delete', shape(this.name, id, {})); return true;
+  };
   Coll.prototype.subscribe = async function (topic, cb) { start(); var k = this.name; (subs[k] = subs[k] || []).push(cb); return async function () { subs[k] = (subs[k] || []).filter(function (x) { return x !== cb; }); }; };
   Coll.prototype.unsubscribe = async function () { subs[this.name] = []; };
   Coll.prototype.authWithPassword = async function (email) { var m = { id: 'demo', email: email || 'demo@ssara' }; return { token: 'demo', record: m, admin: m }; };

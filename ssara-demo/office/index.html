@@ -2398,7 +2398,7 @@
             const box = document.getElementById('examToasts'); if (!box) return;
             box.classList.toggle('hidden', currentModule === 'Finance');
             const list = globalExams.filter(examOpen);
-            const shown = list.slice(0, 5), more = list.length - shown.length;
+            const shown = list.slice(0, 2), more = list.length - shown.length;
             box.innerHTML = shown.map(x => `<div class="ex-toast" onclick="openExamModal('${escHtml(x.id)}')">
                 <div class="ex-t1">${x.status === 'Approved' ? 'Approved · set lot' : 'New arrival examination'}</div>
                 <div class="ex-t2">${escHtml(x.site || '-')}</div>
