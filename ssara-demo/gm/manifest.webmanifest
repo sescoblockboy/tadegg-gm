@@ -1,0 +1,23 @@
+{
+ "name": "S-Sara GM",
+ "short_name": "S-Sara GM",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#f4ede3",
+ "theme_color": "#f4ede3",
+ "icons": [
+  {
+   "src": "../shared/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "../shared/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

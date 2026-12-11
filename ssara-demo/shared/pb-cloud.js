@@ -31,10 +31,16 @@
   function emit(col, action, rec) { (subs[col] || []).concat(subs['*all*'] || []).forEach(function (cb) { try { cb({ action: action, record: rec }); } catch (e) { console.error(e); } }); }
 
   /* one live connection for the whole workspace; reads come from this copy (instant) */
+  /* the last copy of this workspace is kept on the device: pages open instantly, then the live data replaces it */
+  var SNAP = 'ssara_snap_' + WS, snapT = null;
+  function snapSave() { clearTimeout(snapT); snapT = setTimeout(function () { try { localStorage.setItem(SNAP, JSON.stringify(cache || {})); } catch (e) {} }, 800); }
+  function snapLoad() { try { var t = localStorage.getItem(SNAP); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
   function start() {
     if (ready) return ready;
     ready = new Promise(function (res) {
       var done = false; function ok() { if (!done) { done = true; res(); } }
+      var snap = snapLoad();
+      if (snap && snap._meta) { cache = snap; ok(); }   // instant open from the saved copy
       function full() { return http('GET', '').then(function (d) { cache = d || {}; return seed(); }).then(ok).catch(function () { cache = cache || {}; ok(); }); }
       try {
         es = new EventSource(ROOT + '.json');
@@ -57,10 +63,13 @@
     return (seeding = http('PATCH', '', all).then(function () { Object.keys(all).forEach(function (c) { cache[c] = all[c]; }); Object.keys(subs).forEach(function (c) { emit(c, 'update', null); }); }).catch(function (e) { console.warn('seed failed', e); }));
   }
   window.SSARA_RESET = async function () { await http('PUT', '', null); cache = {}; seeding = null; await seed(); };
+  var liveT = null;
+  function live() { clearTimeout(liveT); liveT = setTimeout(function () { try { window.dispatchEvent(new Event('ssara-data')); } catch (e) {} }, 250); }
   function apply(kind, m) {
+    snapSave(); live();
     var parts = m.path.split('/').filter(Boolean);
     if (!cache) cache = {};
-    if (!parts.length) { if (kind === 'put') cache = m.data || {}; else Object.assign(cache, m.data || {}); Object.keys(subs).forEach(function (c) { emit(c, 'update', null); }); return; }
+    if (!parts.length) { if (kind === 'put') cache = m.data || {}; else Object.assign(cache, m.data || {}); snapSave(); Object.keys(subs).forEach(function (c) { emit(c, 'update', null); }); return; }
     var col = parts[0];
     if (parts.length === 1) { if (kind === 'put') cache[col] = m.data || {}; else { cache[col] = cache[col] || {}; Object.assign(cache[col], m.data || {}); } emit(col, 'update', null); return; }
     var id = parts[1]; cache[col] = cache[col] || {};
@@ -100,16 +109,16 @@
     var rec = Object.assign(clean(data || {}), { created: t, updated: t });
     await http('PUT', '/' + this.name + '/' + id, rec);
     cache[this.name] = cache[this.name] || {}; var had = !!cache[this.name][id]; cache[this.name][id] = rec;
-    var out = shape(this.name, id, rec); if (!had) emit(this.name, 'create', out); return out;
+    var out = shape(this.name, id, rec); snapSave(); if (!had) emit(this.name, 'create', out); return out;
   };
   Coll.prototype.update = async function (id, data) {
     await start(); var cur = cache[this.name] && cache[this.name][id]; if (!cur) throw err(404, 'Not found');
     var upd = Object.assign(clean(data || {}), { updated: now() });
     await http('PATCH', '/' + this.name + '/' + id, upd);
-    cache[this.name][id] = Object.assign({}, cur, upd);
+    cache[this.name][id] = Object.assign({}, cur, upd); snapSave();
     return shape(this.name, id, cache[this.name][id]);
   };
-  Coll.prototype.delete = async function (id) { await start(); await http('DELETE', '/' + this.name + '/' + id); if (cache[this.name]) delete cache[this.name][id]; return true; };
+  Coll.prototype.delete = async function (id) { await start(); await http('DELETE', '/' + this.name + '/' + id); if (cache[this.name]) delete cache[this.name][id]; snapSave(); return true; };
   Coll.prototype.subscribe = async function (topic, cb) { start(); var k = this.name; (subs[k] = subs[k] || []).push(cb); return async function () { subs[k] = (subs[k] || []).filter(function (x) { return x !== cb; }); }; };
   Coll.prototype.unsubscribe = async function () { subs[this.name] = []; };
   Coll.prototype.authWithPassword = async function (email) { var m = { id: 'demo', email: email || 'demo@ssara' }; return { token: 'demo', record: m, admin: m }; };
