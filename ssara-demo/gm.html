@@ -349,7 +349,7 @@ tr.isnew td{background:#fdecea!important}tr.isnew td:first-child{box-shadow:inse
 })();
 /* ========= CONFIG ========= */
 let TG_TOKEN = '';   // the GM's own bot token: typed once in Settings, kept only on this device (never in this public file)
-try { const t = localStorage.gm_tg_token; if(typeof t==='string' && /^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(t)) TG_TOKEN = t; } catch(e){}
+try { const t = localStorage.ssd_tg_token; if(typeof t==='string' && /^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(t)) TG_TOKEN = t; } catch(e){}
 /* the company bot token, locked with the GM code: only a phone that has the GM code can open it (this file is public) */
 const TG_SEALED = '';   // demo: add a bot in Settings
 async function tgUnseal(){
@@ -357,13 +357,13 @@ async function tgUnseal(){
   try { const t = await decryptB64(TG_SEALED, k); if(/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(t)){ TG_TOKEN = t; applySet(); tgPrep(); } } catch(e){}
 }
 let SET = { sound:true, blink:true, tgNew:true };
-try { Object.assign(SET, JSON.parse(localStorage.gm_set || '{}')); } catch(e){}
-function saveSet(){ try { localStorage.gm_set = JSON.stringify(SET); } catch(e){} applySet(); }
+try { Object.assign(SET, JSON.parse(localStorage.ssd_set || '{}')); } catch(e){}
+function saveSet(){ try { localStorage.ssd_set = JSON.stringify(SET); } catch(e){} applySet(); }
 function applySet(){ document.body.classList.toggle('noblink', !SET.blink); document.body.classList.toggle('notg', !TG_TOKEN); }
 const PB_URL = 'https://ssara-cloud';   // answered by pb-cloud.js (cloud demo)
 const REFRESH_MS = 60000;
 let RELAY_URL = '';   // comes only from the GM's private link (#r=...), never stored in this public file
-try { const r = localStorage.gm_relay; if(typeof r==='string' && /^[A-Za-z0-9_-]{20,120}$/.test(r)) RELAY_URL = 'https://script.google.com/macros/s/' + r + '/exec'; } catch(e){}
+try { const r = localStorage.ssd_relay; if(typeof r==='string' && /^[A-Za-z0-9_-]{20,120}$/.test(r)) RELAY_URL = 'https://script.google.com/macros/s/' + r + '/exec'; } catch(e){}
 const HOSTED = !!(window.google && google.script && google.script.run);   // opened from the GM link
 const APP = false;   // cloud demo: reads the cloud database directly
 let mode = (HOSTED || APP) ? 'remote' : 'local';
@@ -383,7 +383,7 @@ const SKIP = new Set(['id','collectionId','collectionName','expand','created','u
 const MONEY = /amount|total|price|cost|birr|etb|paid|payment|balance|value|kg|weight|qty|quantity|bag|sack|feresula|quintal/i;
 const PEND = /pend|wait|new|open|submit|review/i;
 const $ = id => document.getElementById(id);
-let state = {period: localStorage.gm_period || '30d', custom: JSON.parse(localStorage.gm_custom || 'null'), proc: localStorage.gm_proc || 'all', deep:null, deepQ:'', deepGroup:undefined, deepOpen:{}, deepSort:null, view:'home', sub:{}, data:{}, errors:{}, lastLoad:null, needAuth:false};
+let state = {period: localStorage.ssd_period || '30d', custom: JSON.parse(localStorage.ssd_custom || 'null'), proc: localStorage.ssd_proc || 'all', deep:null, deepQ:'', deepGroup:undefined, deepOpen:{}, deepSort:null, view:'home', sub:{}, data:{}, errors:{}, lastLoad:null, needAuth:false};
 let memo = {};
 let animNext = true;
 
@@ -460,7 +460,7 @@ function cell(r,k,dk){
 }
 
 /* ---------- data ---------- */
-function authHeaders(){ const t=localStorage.gm_pb_token; return t ? {Authorization:t} : {}; }
+function authHeaders(){ const t=localStorage.ssd_pb_token; return t ? {Authorization:t} : {}; }
 async function fetchCol(col){
   let page=1, items=[];
   while(true){
@@ -538,7 +538,7 @@ async function cacheLoad(){
   if(applyRemote()){ renderSrv(true); render(); }
 }
 function canRemote(){ return !!(RELAY_URL && RELAY_URL.indexOf('http')===0 && window.crypto && crypto.subtle && window.isSecureContext); }
-function gmKey(){ const k = localStorage.gm_key; return (typeof k==='string' && /^[A-Za-z0-9]{32}$/.test(k)) ? k : ''; }
+function gmKey(){ const k = localStorage.ssd_key; return (typeof k==='string' && /^[A-Za-z0-9]{32}$/.test(k)) ? k : ''; }
 async function sha256hex(s){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2,'0')).join(''); }
 async function decryptB64(b64, key){
   const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
@@ -568,7 +568,7 @@ async function loadRemote(){
   catch(e){ state.remoteErr = 'No internet connection'; return Object.keys(remote.val).length > 0; }
   if(!j || !j.ok){
     const err = j && j.error;
-    if(err === 'auth'){ localStorage.removeItem('gm_key'); state.remoteErr = 'Access code not accepted'; showCode('That code was not accepted. Check it and try again.'); }
+    if(err === 'auth'){ localStorage.removeItem('ssd_key'); state.remoteErr = 'Access code not accepted'; showCode('That code was not accepted. Check it and try again.'); }
     else if(err === 'locked'){ state.remoteErr = 'Too many wrong codes. Try again in 10 minutes'; }
     else state.remoteErr = 'Relay problem: ' + (err || 'no answer');
     return Object.keys(remote.val).length > 0;
@@ -595,11 +595,11 @@ function showCode(msg){
 function saveCode(){
   const v = $('codeIn').value.replace(/\s+/g,'');
   if(!/^[A-Za-z0-9]{32}$/.test(v)){ $('codeMsg').textContent = 'The code is 32 letters and numbers. Please check it.'; return; }
-  localStorage.gm_key = v; remote.hash = {}; remote.val = {}; remote.at = {}; remote.raw = {}; idbSet('copy', null);
+  localStorage.ssd_key = v; remote.hash = {}; remote.val = {}; remote.at = {}; remote.raw = {}; idbSet('copy', null);
   closeModal('codeModal'); tgUnseal(); loadAll(true);
 }
 function forgetDevice(){
-  localStorage.removeItem('gm_key'); localStorage.removeItem('gm_relay'); RELAY_URL = ''; remote.hash = {}; remote.val = {}; remote.at = {}; remote.raw = {}; idbSet('copy', null);
+  localStorage.removeItem('ssd_key'); localStorage.removeItem('ssd_relay'); RELAY_URL = ''; remote.hash = {}; remote.val = {}; remote.at = {}; remote.raw = {}; idbSet('copy', null);
   ALL.forEach(a => { delete state.data[a.col]; });
   closeModal('pendModal'); toast('This device no longer has the access code'); loadAll(false);
 }
@@ -615,8 +615,8 @@ function openRemoteInfo(){
   showModal('pendModal');
 }
 async function readLinkKey(){
-  const take = h => { h = String(h||''); const m = h.match(/(?:^|[#&])k=([A-Za-z0-9]{32})/); if(m){ localStorage.gm_key = m[1]; }
-    const r = h.match(/(?:^|[#&])r=([A-Za-z0-9_-]{20,120})/); if(r){ localStorage.gm_relay = r[1]; RELAY_URL = 'https://script.google.com/macros/s/' + r[1] + '/exec'; } };
+  const take = h => { h = String(h||''); const m = h.match(/(?:^|[#&])k=([A-Za-z0-9]{32})/); if(m){ localStorage.ssd_key = m[1]; }
+    const r = h.match(/(?:^|[#&])r=([A-Za-z0-9_-]{20,120})/); if(r){ localStorage.ssd_relay = r[1]; RELAY_URL = 'https://script.google.com/macros/s/' + r[1] + '/exec'; } };
   if(HOSTED && google.script.url){ await new Promise(res => { try { google.script.url.getLocation(loc => { take(loc && loc.hash); res(); }); } catch(e){ res(); } setTimeout(res, 3000); }); }
   else { take(location.hash); if(/[kr]=/.test(location.hash)) try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} }
 }
@@ -626,7 +626,7 @@ async function doLogin(){
   for(const c of ['users','_superusers']){
     try{
       const r = await fetch(`${PB_URL}/api/collections/${c}/auth-with-password`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identity,password})});
-      if(r.ok){ const j=await r.json(); localStorage.gm_pb_token=j.token; $('lgMsg').textContent=''; closeModal('loginModal'); loadAll(true); return; }
+      if(r.ok){ const j=await r.json(); localStorage.ssd_pb_token=j.token; $('lgMsg').textContent=''; closeModal('loginModal'); loadAll(true); return; }
     }catch(e){}
   }
   $('lgMsg').textContent='Wrong email or password.';
@@ -813,18 +813,18 @@ function countUp(){
   });
 }
 function setPeriod(p){
-  animNext=true; state.period=p; localStorage.gm_period=p;
-  if(p==='custom' && !state.custom){ const t=new Date(), f=new Date(); f.setDate(f.getDate()-6); state.custom={from:ymd(f), to:ymd(t)}; localStorage.gm_custom=JSON.stringify(state.custom); }
+  animNext=true; state.period=p; localStorage.ssd_period=p;
+  if(p==='custom' && !state.custom){ const t=new Date(), f=new Date(); f.setDate(f.getDate()-6); state.custom={from:ymd(f), to:ymd(t)}; localStorage.ssd_custom=JSON.stringify(state.custom); }
   render();
 }
 function applyCustom(){
   const f=$('cFrom').value, t=$('cTo').value;
   if(!f || !t){ toast('Pick both dates'); return; }
   state.custom = f<=t ? {from:f,to:t} : {from:t,to:f};
-  localStorage.gm_custom = JSON.stringify(state.custom);
+  localStorage.ssd_custom = JSON.stringify(state.custom);
   animNext=true; render();
 }
-function setProc(p){ animNext=true; state.proc=p; localStorage.gm_proc=p; render(); }
+function setProc(p){ animNext=true; state.proc=p; localStorage.ssd_proc=p; render(); }
 
 /* ---------- deep view ---------- */
 function openDeep(col){
@@ -967,13 +967,13 @@ function openSync(){
 /* get the bot name early, so one tap can open Telegram straight away */
 async function tgPrep(){
   if(!TG_TOKEN) return;
-  if(!localStorage.gm_tg_bot){ try { const me = await tg('getMe'); localStorage.gm_tg_bot = me.username; } catch(e){} }
+  if(!localStorage.ssd_tg_bot){ try { const me = await tg('getMe'); localStorage.ssd_tg_bot = me.username; } catch(e){} }
   tgBtnUpdate(); if(state.view==='home') render();
 }
 let tgCode = '';
 function tgOneTap(){
-  if(localStorage.gm_tg_chat){ openTg(); return; }
-  const bot = localStorage.gm_tg_bot;
+  if(localStorage.ssd_tg_chat){ openTg(); return; }
+  const bot = localStorage.ssd_tg_bot;
   if(!TG_TOKEN || !bot){ toast('Telegram is getting ready… try again in a few seconds'); tgPrep(); return; }
   tgCode = 'gm' + Math.random().toString(36).slice(2,8);
   window.open(`https://t.me/${bot}?start=${tgCode}`, '_blank');
@@ -981,8 +981,8 @@ function tgOneTap(){
   startPoll(tgCode);
 }
 function tgBtnUpdate(){
-  const b=$('tgBtn'), name=localStorage.gm_tg_name;
-  if(localStorage.gm_tg_chat){ b.innerHTML = ic('tg') + '<span class="okdot"></span>'; b.title = 'Telegram connected: ' + (name||''); b.classList.add('ok'); }
+  const b=$('tgBtn'), name=localStorage.ssd_tg_name;
+  if(localStorage.ssd_tg_chat){ b.innerHTML = ic('tg') + '<span class="okdot"></span>'; b.title = 'Telegram connected: ' + (name||''); b.classList.add('ok'); }
   else { b.innerHTML = ic('tg'); b.title = 'Connect Telegram'; b.classList.remove('ok'); }
 }
 
@@ -990,10 +990,10 @@ function tgBtnUpdate(){
 const NEW = { seen:{}, alerted:null, hl:{}, viewCol:null };
 function seenSet(col){
   if(NEW.seen[col]) return NEW.seen[col];
-  let a = null; try { a = JSON.parse(localStorage['gm_seen_' + col] || 'null'); } catch(e){}
+  let a = null; try { a = JSON.parse(localStorage['ssd_seen_' + col] || 'null'); } catch(e){}
   return NEW.seen[col] = Array.isArray(a) ? new Set(a) : null;
 }
-function seenSave(col){ try { localStorage['gm_seen_' + col] = JSON.stringify([...NEW.seen[col]]); } catch(e){} }
+function seenSave(col){ try { localStorage['ssd_seen_' + col] = JSON.stringify([...NEW.seen[col]]); } catch(e){} }
 function loaded(col){ return Array.isArray(state.data[col]) && !state.errors[col]; }
 function newIds(col){
   if(!loaded(col)) return [];
@@ -1019,7 +1019,7 @@ function newViewStep(){
 }
 function markAllSeen(){ ALL.forEach(a => markSeen(a.col)); NEW.hl = {}; render(); toast('Everything marked as seen'); }
 /* beep + vibrate + Telegram when records arrive that were not alerted yet */
-function alertedLoad(){ if(NEW.alerted) return NEW.alerted; let o = {}; try { o = JSON.parse(localStorage.gm_alerted || '{}'); } catch(e){} return NEW.alerted = o; }
+function alertedLoad(){ if(NEW.alerted) return NEW.alerted; let o = {}; try { o = JSON.parse(localStorage.ssd_alerted || '{}'); } catch(e){} return NEW.alerted = o; }
 function newAlerts(){
   const al = alertedLoad(), fresh = [];
   ALL.forEach(a => {
@@ -1029,13 +1029,13 @@ function newAlerts(){
     al[a.col] = ids;   // keep only what is still unseen
     if(f.length) fresh.push({a, ids:f});
   });
-  try { localStorage.gm_alerted = JSON.stringify(al); } catch(e){}
+  try { localStorage.ssd_alerted = JSON.stringify(al); } catch(e){}
   if(!fresh.length) return;
   const n = fresh.reduce((t,x) => t + x.ids.length, 0);
   if(SET.sound) beep();
   try { if(navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch(e){}
   toast(`🔴 ${n} new record${n===1?'':'s'}: ` + fresh.map(x => `${x.a.name} ${x.ids.length}`).join(', '));
-  if(SET.tgNew && TG_TOKEN && localStorage.gm_tg_chat) tgNewData(fresh).catch(() => {});
+  if(SET.tgNew && TG_TOKEN && localStorage.ssd_tg_chat) tgNewData(fresh).catch(() => {});
 }
 let actx = null;
 function audioReady(){ try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if(actx.state === 'suspended') actx.resume(); } catch(e){} }
@@ -1067,7 +1067,7 @@ async function tgNewData(fresh){
 const swHtml = (key, label, help) => `<div class="srow"><span>${label}${help ? `<small>${help}</small>` : ''}</span><label class="sw"><input type="checkbox" ${SET[key] ? 'checked' : ''} onchange="SET['${key}']=this.checked; saveSet(); render()"><span></span></label></div>`;
 async function openSettings(){
   showModal('setModal');
-  const chat = localStorage.gm_tg_chat, bot = localStorage.gm_tg_bot, st = remote.val._status;
+  const chat = localStorage.ssd_tg_chat, bot = localStorage.ssd_tg_bot, st = remote.val._status;
   $('setBody').innerHTML = `<h3>⚙️ Settings</h3>
     <div class="sset"><h4>🔴 New data alerts</h4>
       ${swHtml('blink', 'Blink categories that have new data', 'Red number on Finance, Arrival… until you open them')}
@@ -1078,10 +1078,10 @@ async function openSettings(){
     <div class="sset"><h4>✈️ Telegram bot</h4>
       ${TG_TOKEN ? `
         <div class="srow"><span>Bot<small>${bot ? '@' + esc(bot) : 'checking…'}</small></span><span class="stag ok">Added</span></div>
-        <div class="srow"><span>Sends to<small>${chat ? esc(localStorage.gm_tg_name || chat) : 'Not connected to your chat yet'}</small></span>${chat ? `<button class="btn-sm" onclick="tgTest()">Send test</button>` : `<button class="btn-main" onclick="closeModal('setModal'); tgOneTap()">Connect</button>`}</div>
+        <div class="srow"><span>Sends to<small>${chat ? esc(localStorage.ssd_tg_name || chat) : 'Not connected to your chat yet'}</small></span>${chat ? `<button class="btn-sm" onclick="tgTest()">Send test</button>` : `<button class="btn-main" onclick="closeModal('setModal'); tgOneTap()">Connect</button>`}</div>
         ${swHtml('tgNew', 'Send new data to Telegram', 'When this dashboard finds new records')}
         <div class="srow"><span>Full report now</span><button class="btn-sm" onclick="sendFull()">Send</button></div>
-        ${localStorage.gm_tg_token ? `<div class="srow"><span>Change or remove the bot</span><button class="btn-sm" onclick="tgRemoveBot()">Remove</button></div>` : (chat ? `<div class="srow"><span>Stop sending to this chat</span><button class="btn-sm" onclick="tgDisconnect()">Disconnect</button></div>` : '')}`
+        ${localStorage.ssd_tg_token ? `<div class="srow"><span>Change or remove the bot</span><button class="btn-sm" onclick="tgRemoveBot()">Remove</button></div>` : (chat ? `<div class="srow"><span>Stop sending to this chat</span><button class="btn-sm" onclick="tgDisconnect()">Disconnect</button></div>` : '')}`
       : `<p style="font-size:13.5px;margin:0 0 8px">1. In Telegram open <b>@BotFather</b>, send <b>/newbot</b> (or <b>/mybots</b> for your existing bot) and copy the <b>token</b>.<br>2. Paste it here. It stays only on this phone.</p>
         <input id="tgTok" class="tok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AAE…">
         <div class="row" style="margin-top:8px"><button class="btn-main" onclick="tgSaveToken()">Save bot</button></div>`}
@@ -1091,18 +1091,18 @@ async function openSettings(){
       <div class="srow"><span>Remove the GM code from this phone</span><button class="btn-sm" onclick="if(confirm('Remove the access code from this device?')){ closeModal('setModal'); forgetDevice(); }">Remove</button></div>
     </div>
     <div class="row"><button class="btn-main" onclick="closeModal('setModal')">Done</button></div>`;
-  if(TG_TOKEN && !bot) { try { const me = await tg('getMe'); localStorage.gm_tg_bot = me.username; if($('setModal').classList.contains('show')) openSettings(); } catch(e){} }
+  if(TG_TOKEN && !bot) { try { const me = await tg('getMe'); localStorage.ssd_tg_bot = me.username; if($('setModal').classList.contains('show')) openSettings(); } catch(e){} }
 }
 async function tgSaveToken(){
   const v = ($('tgTok').value || '').trim();
   if(!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(v)){ toast('That does not look like a bot token'); return; }
   const old = TG_TOKEN; TG_TOKEN = v;
-  try { const me = await tg('getMe'); localStorage.gm_tg_token = v; localStorage.gm_tg_bot = me.username; localStorage.removeItem('gm_tg_chat'); localStorage.removeItem('gm_tg_name'); applySet(); tgBtnUpdate(); toast('Bot @' + me.username + ' added ✓'); openTg(); }
+  try { const me = await tg('getMe'); localStorage.ssd_tg_token = v; localStorage.ssd_tg_bot = me.username; localStorage.removeItem('ssd_tg_chat'); localStorage.removeItem('ssd_tg_name'); applySet(); tgBtnUpdate(); toast('Bot @' + me.username + ' added ✓'); openTg(); }
   catch(e){ TG_TOKEN = old; toast('Telegram did not accept the token: ' + e.message); }
 }
 function tgRemoveBot(){
   if(!confirm('Remove the Telegram bot from this device?')) return;
-  ['gm_tg_token','gm_tg_bot','gm_tg_chat','gm_tg_name'].forEach(k => localStorage.removeItem(k));
+  ['ssd_tg_token','ssd_tg_bot','ssd_tg_chat','ssd_tg_name'].forEach(k => localStorage.removeItem(k));
   TG_TOKEN = ''; applySet(); tgUnseal(); tgBtnUpdate(); openSettings(); toast('Bot removed');
 }
 
@@ -1120,9 +1120,9 @@ function stopPoll(){ if(tgPoll){ clearInterval(tgPoll); tgPoll=null; } }
 function setWait(t){ const el=$('tgWait'); if(el) el.textContent=t; }
 async function openTg(){
   closeModal('setModal'); showModal('tgModal');
-  const body = $('tgBody'), chat = localStorage.gm_tg_chat;
+  const body = $('tgBody'), chat = localStorage.ssd_tg_chat;
   if(chat){
-    body.innerHTML = `<h3>✅ Telegram connected</h3><p>Reports are sent to <b>${esc(localStorage.gm_tg_name||chat)}</b>.</p>
+    body.innerHTML = `<h3>✅ Telegram connected</h3><p>Reports are sent to <b>${esc(localStorage.ssd_tg_name||chat)}</b>.</p>
       <div class="row"><button class="btn-sm" onclick="tgDisconnect()">Disconnect</button><button class="btn-sm tg" onclick="tgTest()">Send test</button><button class="btn-main" onclick="closeModal('tgModal')">Done</button></div>`;
     return;
   }
@@ -1152,8 +1152,8 @@ function startPoll(code){
       if(!u) return;
       stopPoll();
       const c = u.message.chat;
-      localStorage.gm_tg_chat = c.id;
-      localStorage.gm_tg_name = [c.first_name,c.last_name].filter(Boolean).join(' ') || c.title || c.username || String(c.id);
+      localStorage.ssd_tg_chat = c.id;
+      localStorage.ssd_tg_name = [c.first_name,c.last_name].filter(Boolean).join(' ') || c.title || c.username || String(c.id);
       await tg('getUpdates', {offset:u.update_id+1}).catch(()=>{});
       await tg('sendMessage', {chat_id:c.id, text:'✅ S-Sara GM Dashboard connected. Reports will arrive here.'}).catch(()=>{});
       tgBtnUpdate(); closeModal('tgModal'); toast('Telegram connected ✓'); if(state.view==='home') render();
@@ -1173,14 +1173,14 @@ async function tgSaveId(){
   if(!/^-?\d+$/.test(id)){ toast('Chat ID must be a number'); return; }
   try{
     await tg('sendMessage', {chat_id:id, text:'✅ S-Sara GM Dashboard connected.'});
-    localStorage.gm_tg_chat=id; localStorage.gm_tg_name=id;
+    localStorage.ssd_tg_chat=id; localStorage.ssd_tg_name=id;
     tgBtnUpdate(); closeModal('tgModal'); toast('Telegram connected ✓');
   }catch(e){ toast('Failed: '+e.message+'. Press START on the bot first.'); }
 }
-function tgDisconnect(){ localStorage.removeItem('gm_tg_chat'); localStorage.removeItem('gm_tg_name'); tgBtnUpdate(); closeModal('tgModal'); toast('Telegram disconnected'); }
+function tgDisconnect(){ localStorage.removeItem('ssd_tg_chat'); localStorage.removeItem('ssd_tg_name'); tgBtnUpdate(); closeModal('tgModal'); toast('Telegram disconnected'); }
 async function tgTest(){ try{ await tgSend('👋 Test from S-Sara GM Dashboard'); toast('Test sent ✓'); }catch(e){ toast('Telegram error: '+e.message); } }
 async function tgSend(text){
-  const chat = localStorage.gm_tg_chat;
+  const chat = localStorage.ssd_tg_chat;
   if(!chat){ toast('Connect Telegram first'); openTg(); return false; }
   const parts=[]; let cur='';
   for(const line of text.split('\n')){ if((cur+line).length > 3800){ parts.push(cur); cur=''; } cur += line+'\n'; }
