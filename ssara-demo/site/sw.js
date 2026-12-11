@@ -1,6 +1,6 @@
 /* S-Sara Site: opens instantly from the copy kept on this device, and refreshes it in the background.
    Data never goes through here (it comes live from the cloud database). */
-const CACHE = 'ssd-site-v1';
+const CACHE = 'ssd-site-v2';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('ssd-site') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
