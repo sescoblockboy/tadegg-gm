@@ -1,0 +1,2054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>S-Sara · Operations (cloud demo)</title>
+<!-- libraries: local copy first (works without internet), internet copy only if the local file is missing -->
+<script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>window.lucide || document.write('<script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"><\/script>')</script>
+<script>window.lucide || document.write('<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"><\/script>')</script>
+<script src="config.js"></script>
+<script src="seed.js"></script>
+<script src="pb-cloud.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>window.ExcelJS || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"><\/script>')</script>
+<script>
+/* safety net: if a library could not load, the page still opens and says what is missing */
+(function () {
+  var miss = [];
+  if (!window.lucide) { miss.push('lucide (icons)'); window.lucide = { createIcons: function () {} }; }
+  if (window.__needChart && !window.Chart) { miss.push('chart.js'); window.Chart = function () { this.data = { datasets: [{ data: [] }] }; this.update = function () {}; }; window.Chart.defaults = { font: {} }; }
+  if (!window.PocketBase) {
+    miss.push('pocketbase (database)');
+    window.PocketBase = function (u) {
+      var no = function () { return Promise.reject(new Error('PocketBase library missing')); };
+      this.baseUrl = u; this.authStore = { clear: function () {} };
+      this.collections = { getOne: no, getList: no, update: no, create: no };
+      this.collection = function () { return { getFullList: no, getList: no, create: no, update: no, delete: no, subscribe: function () { return Promise.resolve(function () {}); }, authWithPassword: no }; };
+    };
+  }
+  if (miss.length) document.addEventListener('DOMContentLoaded', function () {
+    var b = document.createElement('div');
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#C4574A;color:#fff;font:700 14px/1.4 sans-serif;padding:10px 16px;text-align:center';
+    b.textContent = 'Missing library: ' + miss.join(', ') + '. Run get-libs once (with internet) in the pb_public folder, then reload.';
+    document.body.appendChild(b);
+  });
+})();
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+/* ═══ SHARED (main menu, background, bottom bar) ═══ */
+*{margin:0;padding:0;box-sizing:border-box}
+html{font-size:15px}
+body{font-family:'Plus Jakarta Sans',sans-serif;color:#3A2A22;min-height:100vh;overflow-x:hidden;
+ background:linear-gradient(135deg,#F7F1E5 0%,#E6EBDA 38%,#E9D9C4 72%,#F4EEDD 100%);background-attachment:fixed}
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+ background:radial-gradient(480px 480px at 10% 15%,rgba(111,150,100,.42),transparent 70%),radial-gradient(560px 560px at 90% 85%,rgba(139,107,88,.38),transparent 70%),radial-gradient(380px 380px at 75% 8%,rgba(255,250,240,.95),transparent 70%),radial-gradient(420px 420px at 15% 90%,rgba(111,150,100,.28),transparent 70%)}
+.hidden{display:none!important}
+*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* main menu */
+#home{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2rem;padding:5.5rem 1rem 2rem}
+.h-top{position:fixed;top:1rem;left:1rem;right:1rem;display:flex;align-items:center;gap:.7rem;z-index:5}
+.h-brand{display:flex;align-items:center;gap:.6rem;margin-right:auto}
+.h-brand b{display:block;font-size:1.15rem;font-weight:800;color:#3F5A3C;line-height:1.1}
+.h-brand small{font-size:.7rem;font-weight:800;color:#8B7260;text-transform:uppercase;letter-spacing:.6px}
+.h-logo{width:42px;height:42px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(145deg,#9DBB93,#4F6F48);box-shadow:0 8px 20px rgba(63,90,60,.35),inset 0 2px 2px rgba(255,255,255,.55)}
+.h-logo svg{width:22px;height:22px}
+.h-stt{display:flex;align-items:center;gap:.45rem;font-weight:800;font-size:.8rem;padding:.45rem 1rem;border-radius:100px;background:rgba(255,252,245,.95);border:1px solid #fff;box-shadow:0 3px 10px rgba(58,42,34,.1)}
+.h-dot{width:10px;height:10px;border-radius:50%;background:#C4574A;animation:hBlink 1.8s infinite}.h-dot.on{background:#2F7A48}
+@keyframes hBlink{50%{opacity:.35}}
+.h-gear{width:40px;height:40px;border-radius:50%;border:1px solid #fff;background:rgba(255,252,245,.95);box-shadow:0 3px 10px rgba(58,42,34,.1);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#3A2A22;transition:transform .2s}
+.h-gear:hover{transform:rotate(45deg)}.h-gear svg{width:18px;height:18px}
+.h-menu{display:flex;gap:2rem;flex-wrap:wrap;justify-content:center}
+.h-card{position:relative;width:250px;height:260px;border-radius:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.9rem;cursor:pointer;text-align:center;padding:1rem;
+ background:linear-gradient(145deg,rgba(255,253,247,.95),rgba(255,252,245,.82));border:1px solid #fff;box-shadow:0 10px 26px rgba(58,42,34,.12),inset 0 1.5px 1px #fff;transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s;outline:none}
+.h-card:hover,.h-card:focus-visible{transform:translateY(-10px) scale(1.03);box-shadow:0 18px 40px rgba(58,42,34,.18),inset 0 1.5px 1px #fff}
+.h-card:active{transform:scale(.97)}
+.h-ic{width:78px;height:78px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(145deg,#9DBB93,#4F6F48);box-shadow:0 12px 26px rgba(63,90,60,.35),inset 0 2px 2px rgba(255,255,255,.55),inset 0 -4px 8px rgba(0,0,0,.12)}
+.c-pf .h-ic{background:linear-gradient(145deg,#C9A27A,#8A5A2B);box-shadow:0 12px 26px rgba(138,90,43,.35),inset 0 2px 2px rgba(255,255,255,.5),inset 0 -4px 8px rgba(0,0,0,.14)}
+.h-ic svg{width:34px;height:34px}
+.h-t{font-weight:800;font-size:1.55rem}
+.h-card small{font-weight:700;font-size:.82rem;color:#8B7260}
+.h-cnt{position:absolute;top:18px;right:22px;min-width:30px;height:30px;padding:0 .5rem;border-radius:100px;background:#C4574A;color:#fff;font-weight:800;font-size:.95rem;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 4px rgba(196,87,74,.2)}
+@media(max-width:560px){.h-card{width:150px;height:175px;border-radius:30px;gap:.55rem}.h-ic{width:54px;height:54px}.h-ic svg{width:26px;height:26px}.h-t{font-size:1.1rem}.h-card small{font-size:.68rem}.h-menu{gap:1rem}.h-brand small{display:none}}
+
+        /* bottom department bar: same liquid-glass look as the dashboard cards */
+        .dock { position: fixed; left: 50%; bottom: .8rem; transform: translateX(-50%); z-index: 95; display: none; align-items: center; gap: .3rem; padding: .4rem .45rem; border-radius: 32px;
+            background: linear-gradient(145deg, rgba(255,253,247,.97), rgba(247,241,229,.92)); border: 1px solid rgba(255,255,255,.95);
+            box-shadow: 0 14px 36px rgba(58,42,34,.18), inset 0 1.5px 1px #fff, inset 0 -1px 1px rgba(255,255,255,.4); max-width: calc(100vw - 1rem); overflow-x: auto; scrollbar-width: none; }
+        .dock::-webkit-scrollbar { display: none; }
+        body.in-module .dock { display: flex; }
+        .dock a { display: flex; align-items: center; gap: .5rem; padding: .32rem 1.05rem .32rem .32rem; border-radius: 100px; font-family: inherit; font-size: 16px; font-weight: 800; color: #5A3F30; text-decoration: none; cursor: pointer; white-space: nowrap; border: 1px solid transparent; transition: background-color .15s, transform .15s, box-shadow .15s; }
+        .dock a:hover { background: rgba(255,255,255,.9); transform: translateY(-2px); }
+        .dock a:active { transform: scale(.96); }
+        .dock .dk-ic { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #fff;
+            background: linear-gradient(145deg, #9DBB93, #4F6F48); box-shadow: 0 4px 10px rgba(63,90,60,.3), inset 0 1.5px 1px rgba(255,255,255,.55), inset 0 -2px 4px rgba(0,0,0,.12); }
+        .dock .dk-ic svg { width: 19px; height: 19px; }
+        .dock .t-fin .dk-ic { background: linear-gradient(145deg, #8A6A52, #3A2A22); box-shadow: 0 4px 10px rgba(58,42,34,.32), inset 0 1.5px 1px rgba(255,255,255,.4), inset 0 -2px 4px rgba(0,0,0,.18); }
+        .dock .t-req .dk-ic { background: linear-gradient(145deg, #B99580, #6B4A3A); box-shadow: 0 4px 10px rgba(90,63,48,.3), inset 0 1.5px 1px rgba(255,255,255,.5), inset 0 -2px 4px rgba(0,0,0,.14); }
+        .dock .t-proc .dk-ic { background: linear-gradient(145deg, #C9A27A, #8A5A2B); box-shadow: 0 4px 10px rgba(138,90,43,.3), inset 0 1.5px 1px rgba(255,255,255,.5), inset 0 -2px 4px rgba(0,0,0,.14); }
+        .dock .t-home .dk-ic { background: rgba(62,39,35,.07); color: #5A3F30; box-shadow: inset 0 1px 2px rgba(58,42,34,.12); }
+        .dock .t-home:hover .dk-ic { background: rgba(62,39,35,.12); }
+        .dock a.on { background: #fff; border-color: rgba(111,150,100,.45); box-shadow: 0 6px 16px rgba(58,42,34,.14), inset 0 1px 1px #fff; }
+        .dock a.on .dk-l { color: #3F5A3C; }
+        @media (max-width: 760px) { .dock { left: .5rem; right: .5rem; transform: none; max-width: none; justify-content: flex-start; } .dock a { font-size: 14.5px; padding: .28rem .8rem .28rem .28rem; } .dock .dk-ic { width: 34px; height: 34px; } }
+
+@media(prefers-reduced-motion:reduce){.h-dot{animation:none}}
+
+/* shown inside Office: no own menu or bar (Office has them) */
+html.embed #home,html.embed .dock{display:none!important}
+
+</style>
+<style>
+/* ═══ SITE ARRIVAL (scoped to #saApp) ═══ */
+:root{--cream:#F7F1E5;--ink:#3A2A22;--mute:#8B7260;--brown:#6B4A3A;--green:#4F7A48;--green-d:#3F5A3C;--orange:#E08A2E;--red:#C4574A;--ok:#2F7A48;
+--glass:linear-gradient(145deg,rgba(255,253,247,.66),rgba(255,253,247,.22));--edge:rgba(255,255,255,.78);--sh:0 12px 32px rgba(58,42,34,.14),inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -1px 1px rgba(255,255,255,.3),inset 0 0 22px rgba(255,255,255,.16)}
+#saApp *{margin:0;padding:0;box-sizing:border-box}
+#saApp .hidden{display:none!important}
+#saApp .bar, #saApp .card, #saApp .rep, #saApp .tile, #saApp .fin-box, #saApp .stt, #saApp .gear, #saApp .search{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--edge);box-shadow:var(--sh)}
+#saApp .tile, #saApp .fin-box, #saApp .stt, #saApp .gear, #saApp .search{backdrop-filter:none;-webkit-backdrop-filter:none}
+#saApp .card, #saApp .rep, #saApp .bar{position:relative;overflow:hidden}
+#saApp .card::before, #saApp .rep::before, #saApp .bar::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(120deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 38%);opacity:.7}
+#saApp .card>*, #saApp .rep>*, #saApp .bar>*{position:relative}
+#saApp .bar{display:flex;align-items:center;gap:.8rem;width:min(1300px,calc(100% - 1.6rem));margin:.8rem auto 0;padding:.55rem .9rem;border-radius:100px}
+#saApp .bar h1{font-size:1.05rem;font-weight:800;display:flex;align-items:center;gap:.55rem}
+#saApp .bar h1 i{width:30px;height:30px;padding:6px;border-radius:50%;background:linear-gradient(145deg,#9DBB93,#4F6F48);color:#fff;box-shadow:0 6px 14px rgba(63,90,60,.35),inset 0 2px 2px rgba(255,255,255,.55)}
+#saApp .search{margin-left:auto;display:flex;align-items:center;gap:.45rem;border-radius:100px;padding:.4rem .8rem;width:min(260px,34vw)}
+#saApp .search input{border:none;background:none;outline:none;width:100%;font-family:inherit;font-weight:600;font-size:.82rem;color:var(--ink)}
+#saApp .search i{width:14px;height:14px;color:var(--mute)}
+#saApp .stt{display:flex;align-items:center;gap:.4rem;font-weight:800;font-size:.72rem;padding:.35rem .75rem;border-radius:100px}
+#saApp .dot{width:9px;height:9px;border-radius:50%;background:var(--red);animation:blink 1.8s infinite}
+#saApp .dot.on{background:var(--ok)}
+@keyframes blink{50%{opacity:.35}}
+#saApp .gear{width:32px;height:32px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--ink);padding:0}
+#saApp .gear i{width:15px;height:15px}
+#saApp .body{display:grid;grid-template-columns:200px 370px 320px 320px;justify-content:center;align-items:start;gap:.9rem;padding:.9rem .8rem 1.4rem}
+#saApp .card{border-radius:26px;display:flex;flex-direction:column;height:calc(100vh - 6.4rem);min-height:420px;max-height:760px}
+#saApp .card-h{display:flex;align-items:center;gap:.5rem;padding:.7rem .9rem;border-bottom:1px solid rgba(255,255,255,.6);font-weight:800;font-size:.92rem}
+#saApp .card-h small{color:var(--mute);font-weight:700;font-size:.73rem}
+#saApp .card-h .cnt{margin-left:auto;min-width:26px;text-align:center;padding:.1rem .55rem;border-radius:100px;font-size:.74rem;color:#fff;box-shadow:inset 0 1px 1px rgba(255,255,255,.5),0 4px 10px rgba(58,42,34,.2)}
+#saApp .card-b{padding:.8rem .9rem;overflow:auto;min-height:0;flex:1}
+#saApp .card-b::-webkit-scrollbar{width:6px}
+#saApp .card-b::-webkit-scrollbar-thumb{background:rgba(58,42,34,.2);border-radius:10px}
+#saApp form{display:flex;flex-direction:column;min-height:0;flex:1}
+#saApp .fs{margin-bottom:.75rem}
+#saApp .fs-t{font-size:.67rem;font-weight:800;color:var(--green-d);text-transform:uppercase;letter-spacing:.9px;margin-bottom:.45rem;padding-bottom:.25rem;border-bottom:1px dashed rgba(90,63,48,.2)}
+#saApp .g{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+#saApp .g .w{grid-column:1/-1}
+#saApp .f{display:flex;flex-direction:column;gap:.18rem;min-width:0}
+#saApp .f label{font-size:.65rem;font-weight:800;color:var(--mute);text-transform:uppercase}
+#saApp .in{width:100%;padding:.42rem .6rem;border-radius:12px;border:1.5px solid rgba(255,255,255,.85);background:rgba(255,255,255,.62);box-shadow:inset 0 1px 2px rgba(58,42,34,.08),inset 0 1px 1px #fff;font-family:inherit;font-weight:600;font-size:.78rem;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+#saApp .in:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(111,150,100,.22),inset 0 1px 1px #fff}
+#saApp .in.lock{background:rgba(222,228,213,.8);color:var(--mute);cursor:not-allowed}
+#saApp .in.plate{font-weight:800;font-size:.9rem;letter-spacing:.5px;border-color:rgba(111,150,100,.6)}
+#saApp small.h{font-weight:800;font-size:.69rem;min-height:.75rem}
+@keyframes beepOrange{0%,100%{background-color:rgba(255,255,255,.62);border-color:rgba(224,138,46,.55)}50%{background-color:rgba(255,236,208,.95);border-color:rgba(224,138,46,1)}}
+#saApp .in.need{border-color:var(--orange);animation:beepOrange 3.6s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){
+#saApp .in.need, #saApp .dot{animation:none}
+}
+#saApp .fin-box{border-radius:14px;padding:.5rem .65rem;margin-top:.15rem;background:linear-gradient(145deg,rgba(111,150,100,.28),rgba(255,253,247,.3))}
+#saApp .fin-box .fb-t{font-size:.65rem;font-weight:800;color:var(--green-d);text-transform:uppercase;margin-bottom:.3rem}
+#saApp .fin-box .fb-g{display:grid;grid-template-columns:1fr 1fr;gap:.2rem .7rem;font-size:.75rem}
+#saApp .fin-box .fb-g span{color:var(--mute);font-weight:700}
+#saApp .fin-box .fb-g b{float:right}
+#saApp .foot{padding:.65rem .9rem;border-top:1px solid rgba(255,255,255,.6);display:flex;gap:.5rem}
+#saApp .btn{border:1px solid rgba(255,255,255,.6);border-radius:100px;padding:.6rem .9rem;font-family:inherit;font-weight:800;font-size:.82rem;cursor:pointer;color:#fff;flex:1;display:flex;align-items:center;justify-content:center;gap:.45rem;background:linear-gradient(135deg,#7FA073,#3F5A3C);box-shadow:0 8px 20px rgba(63,90,60,.35),inset 0 1.5px 1px rgba(255,255,255,.5);transition:transform .15s}
+#saApp .btn:hover:not(:disabled){transform:translateY(-2px)}
+#saApp .btn:active:not(:disabled){transform:scale(.97)}
+#saApp .btn:disabled{opacity:.45;cursor:not-allowed}
+#saApp .btn.gh{background:rgba(255,255,255,.6);color:var(--ink);flex:0 0 auto;box-shadow:0 4px 12px rgba(58,42,34,.1),inset 0 1px 1px #fff}
+#saApp .btn.red{background:linear-gradient(135deg,#D8776B,#A03F34)}
+#saApp .btn.or{background:linear-gradient(135deg,#E8A04F,#B66E22)}
+#saApp .btn i{width:15px;height:15px}
+#saApp .edit-b{background:rgba(255,236,208,.8);border:1px solid var(--orange);border-radius:14px;padding:.45rem .7rem;font-size:.72rem;font-weight:700;margin-bottom:.7rem}
+#saApp .tile{border-left:5px solid var(--orange);border-radius:16px;padding:.55rem .7rem;margin-bottom:.5rem;cursor:pointer;transition:transform .15s}
+#saApp .tile:hover{transform:translateY(-2px) scale(1.01)}
+#saApp .tile.den{border-left-color:var(--red);background:linear-gradient(145deg,rgba(196,87,74,.2),rgba(255,253,247,.3))}
+#saApp .tile.ok{border-left-color:var(--ok)}
+#saApp .t-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+#saApp .t-top b{font-size:.86rem}
+#saApp .t-bags{font-weight:800;font-size:.77rem;background:rgba(255,255,255,.7);border-radius:100px;padding:.1rem .55rem;white-space:nowrap;box-shadow:inset 0 1px 1px #fff}
+#saApp .t-sub{font-size:.75rem;font-weight:700;color:var(--mute);margin-top:.2rem;display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}
+#saApp .t-sub b{color:var(--ink)}
+#saApp .ty{display:inline-block;padding:.08rem .45rem;border-radius:100px;font-size:.67rem;font-weight:800}
+#saApp .ty.Natural{background:rgba(139,107,88,.25);color:#6B4A3A}
+#saApp .ty.Washed{background:rgba(111,150,100,.28);color:#3F6A3C}
+#saApp .why{font-size:.71rem;color:#A03F34;font-weight:700;margin-top:.25rem}
+#saApp .empty{text-align:center;padding:2rem .8rem;color:var(--mute);font-weight:700;font-size:.8rem}
+#saApp .lotb{background:rgba(78,154,99,.2);color:var(--ok);border-radius:100px;padding:.08rem .45rem;font-size:.69rem;font-weight:800}
+#saApp .ov{position:fixed;inset:0;background:rgba(58,42,34,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;z-index:100;padding:1rem}
+#saApp .rep{border-radius:28px;width:min(640px,100%);max-height:90vh;display:flex;flex-direction:column;background:linear-gradient(145deg,rgba(255,253,247,.9),rgba(247,241,229,.78))}
+#saApp .rep-h{padding:.9rem 1.1rem;border-bottom:1px solid rgba(255,255,255,.7);display:flex;align-items:flex-start;gap:1rem}
+#saApp .rep-h h2{font-size:1.05rem;font-weight:800}
+#saApp .rep-h p{font-size:.72rem;color:var(--mute);font-weight:700;margin-top:.15rem}
+#saApp .rep-x{margin-left:auto;border:1px solid var(--edge);background:rgba(255,255,255,.7);border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:1rem;font-weight:800;color:var(--ink)}
+#saApp .rep-b{padding:.9rem 1.1rem;overflow:auto}
+#saApp .rep-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;margin-bottom:.9rem}
+#saApp .rep-sum div{background:rgba(255,255,255,.6);border:1px solid var(--edge);border-radius:16px;padding:.55rem .75rem;box-shadow:inset 0 1px 1px #fff}
+#saApp .rep-sum small{display:block;font-size:.65rem;font-weight:800;text-transform:uppercase;color:var(--mute)}
+#saApp .rep-sum b{font-size:1.1rem}
+#saApp .rs{margin-bottom:.85rem}
+#saApp .rs-t{font-size:.67rem;font-weight:800;color:var(--green-d);text-transform:uppercase;letter-spacing:.9px;margin-bottom:.35rem;padding-bottom:.2rem;border-bottom:1px solid rgba(90,63,48,.14)}
+#saApp .rs-g{display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem .8rem}
+#saApp .rs-i small{display:block;font-size:.63rem;font-weight:800;text-transform:uppercase;color:var(--mute)}
+#saApp .rs-i b{font-size:.82rem;word-break:break-word}
+#saApp .rep-f{padding:.7rem 1.1rem;border-top:1px solid rgba(255,255,255,.7);display:flex;gap:.5rem;justify-content:flex-end}
+#saApp .rep-f .btn{flex:0 0 auto}
+#saApp .pill{display:inline-block;padding:.15rem .6rem;border-radius:100px;font-size:.71rem;font-weight:800}
+#saApp .p-w{background:rgba(224,138,46,.2);color:#8F5F2A}
+#saApp .p-c{background:rgba(78,154,99,.2);color:var(--ok)}
+#saApp .p-d{background:rgba(196,87,74,.2);color:#A03F34}
+#saApp .inv-item{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-left:5px solid var(--brown);border-radius:14px;padding:.6rem .75rem;margin-bottom:.45rem;cursor:pointer;transition:transform .15s;background:var(--glass);border-top:1px solid var(--edge);border-right:1px solid var(--edge);border-bottom:1px solid var(--edge);box-shadow:var(--sh)}
+#saApp .inv-item:hover{transform:translateY(-2px)}
+#saApp .inv-item.Washed{border-left-color:var(--green)}
+#saApp .inv-item b{font-size:1.05rem;font-weight:800}
+#saApp .inv-item b small{font-size:.66rem;font-weight:700;color:var(--mute)}
+#saApp .inv-item .go{width:14px;height:14px;color:var(--mute);margin-left:.25rem;vertical-align:middle}
+#saApp .inv-rep{width:min(1080px,100%)}
+#saApp .inv-tools{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem}
+#saApp .inv-tools .search{margin:0;width:min(280px,100%);flex:1 1 180px;backdrop-filter:none}
+#saApp .inv-tools .btn{flex:0 0 auto;padding:.5rem .9rem;font-size:.76rem}
+#saApp .inv-wrap{overflow:auto;border-radius:16px;border:1px solid var(--edge);background:rgba(255,255,255,.55);max-height:min(54vh,calc(100vh - 19rem));min-height:140px}
+#saApp .inv-wrap::-webkit-scrollbar{width:7px;height:7px}
+#saApp .inv-wrap::-webkit-scrollbar-thumb{background:rgba(58,42,34,.22);border-radius:10px}
+#saApp table.itb{width:100%;border-collapse:collapse;font-size:.78rem}
+#saApp .itb th{position:sticky;top:0;z-index:1;background:#EAEFDF;text-align:left;font-size:.64rem;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--mute);padding:.55rem .65rem;white-space:nowrap}
+#saApp .itb td{padding:.5rem .65rem;border-top:1px solid rgba(90,63,48,.08);font-weight:600;white-space:nowrap}
+#saApp .itb tbody tr:hover td{background:rgba(111,150,100,.1)}
+#saApp .itb tfoot td{position:sticky;bottom:0;background:#F3EBDA;font-weight:800;border-top:2px solid rgba(90,63,48,.18)}
+#saApp .itb .num{text-align:right;font-variant-numeric:tabular-nums}
+#saApp .itb .proc{color:var(--red)}
+#saApp .itb .exist{color:var(--ok);font-weight:800}
+#saApp .limtag{display:inline-block;margin-left:.35rem;padding:.06rem .45rem;border-radius:100px;background:rgba(224,138,46,.2);color:#8F5F2A;font-size:.62rem;font-weight:800}
+#saApp .toast{position:fixed;bottom:1.2rem;left:50%;transform:translate(-50%,90px);background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--edge);padding:.6rem 1.2rem;border-radius:100px;font-weight:700;box-shadow:var(--sh);opacity:0;transition:.3s;z-index:200;background-color:rgba(255,253,247,.85)}
+#saApp .toast.show{opacity:1;transform:translate(-50%,0)}
+#saApp .toast.err{border-color:var(--red);color:#A03F34}
+@media(min-width:901px){
+#saApp .card.fit{height:auto;min-height:0;max-height:calc(100vh - 6.4rem)}
+#saApp .card.fit .card-b{flex:0 1 auto;min-height:3rem}
+}
+@media(max-width:1379px){
+#saApp .body{grid-template-columns:repeat(2,minmax(0,min(430px,100%)))}
+#saApp .card{height:auto;min-height:0;max-height:none}
+#saApp .card-b{max-height:62vh}
+}
+@media(max-width:900px){
+#saApp .search{display:none}
+#saApp .rs-g, #saApp .rep-sum{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:760px){
+#saApp .body{grid-template-columns:min(420px,100%)}
+#saApp .inv-rep .rep-sum{grid-template-columns:repeat(3,1fr)}
+}
+</style>
+<style>
+/* ═══ PROCESSING FACTORY (scoped to #pfApp) ═══ */
+:root{--text-brown: #3A2A22; --accent-green: #6F8F63; --accent-brown: #8B6B58; --accent-orange: #B98146; --danger-red: #C4574A; --success-green: #4E9A63; --shadow-soft: 0 16px 40px rgba(62, 39, 35, 0.08);}
+#pfApp *{margin: 0; padding: 0; box-sizing: border-box;}
+@keyframes moveBg{ 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+#pfApp ::-webkit-scrollbar{width: 8px; height: 8px;}
+#pfApp ::-webkit-scrollbar-thumb{background: rgba(62,39,35,0.2); border-radius: 10px;}
+#pfApp .hidden{display: none !important;}
+#pfApp .app{width: 100%; max-width: 1500px; margin: 0 auto; padding: 2rem 2.5rem; height: 100vh; display: flex; flex-direction: column; gap: 1.5rem;}
+#pfApp .topbar{display: flex; align-items: center; gap: 1.5rem; flex-shrink: 0;}
+#pfApp .brand{display: flex; align-items: center; gap: 0.7rem; min-width: 0;}
+#pfApp .brand-icon{width: 42px; height: 42px; border-radius: 14px; background: var(--accent-green); color: white; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(111, 150, 100,0.35); flex-shrink: 0;}
+#pfApp .brand-title{font-size: 1.35rem; font-weight: 800; color: var(--accent-green); line-height: 1.1;}
+#pfApp .brand-sub{font-size: 0.7rem; font-weight: 700; color: var(--accent-brown); text-transform: uppercase; letter-spacing: 0.5px;}
+#pfApp .topbar-center{flex: 1; display: flex; justify-content: center;}
+#pfApp .search-bar{background: white; border-radius: 100px; padding: 0.6rem 1.2rem; display: flex; align-items: center; gap: 0.7rem; width: 100%; max-width: 420px; box-shadow: var(--shadow-soft); border: 1px solid white; transition: 0.3s;}
+#pfApp .search-bar:focus-within{transform: scale(1.02); box-shadow: 0 20px 50px rgba(62,39,35,0.2);}
+#pfApp .search-bar input{border: none; outline: none; width: 100%; font-size: 0.95rem; font-family: inherit; color: var(--text-brown); background: transparent;}
+#pfApp .search-bar svg{width: 18px; height: 18px; flex-shrink: 0;}
+#pfApp .clear-search{border: none; background: rgba(0,0,0,0.06); width: 20px; height: 20px; border-radius: 50%; cursor: pointer; font-size: 0.8rem; line-height: 1; color: var(--accent-brown); flex-shrink: 0;}
+#pfApp .status-badge{background: rgba(255,255,255,0.8); padding: 0.45rem 1rem; border-radius: 100px; display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; font-weight: 800; border: 1px solid white; box-shadow: var(--shadow-soft); white-space: nowrap;}
+#pfApp .pulse-dot{width: 11px; height: 11px; border-radius: 50%;}
+#pfApp .pulse-dot.online{background: var(--success-green); animation: pulseGreen 2s infinite;}
+#pfApp .pulse-dot.offline{background: var(--danger-red); animation: pulseRed 2s infinite;}
+@keyframes pulseGreen{ 0% {box-shadow: 0 0 0 0 rgba(78, 154, 99,0.7);} 70% {box-shadow: 0 0 0 10px rgba(78, 154, 99,0);} 100% {box-shadow: 0 0 0 0 rgba(78, 154, 99,0);}}
+@keyframes pulseRed{ 0% {box-shadow: 0 0 0 0 rgba(231,76,60,0.7);} 70% {box-shadow: 0 0 0 10px rgba(231,76,60,0);} 100% {box-shadow: 0 0 0 0 rgba(231,76,60,0);}}
+#pfApp .empty-state{text-align: center; padding: 3rem; color: var(--accent-brown); font-weight: 700;}
+#pfApp .muted{color: rgba(62,39,35,0.35);}
+#pfApp .highlight{background-color: rgba(185, 129, 70, 0.45); color: #000; padding: 0 3px; border-radius: 4px; font-weight: 800;}
+#pfApp .pill-done{color: #1e8e4e; background: rgba(78, 154, 99,0.18); font-weight: 800; font-size: 0.72rem; text-transform: uppercase; padding: 0.3rem 0.75rem; border-radius: 20px; display: inline-block;}
+#pfApp .pill-error{color: #d32f2f; background: rgba(255,77,77,0.18); font-weight: 800; font-size: 0.72rem; text-transform: uppercase; padding: 0.3rem 0.75rem; border-radius: 20px; display: inline-block; border: 1px solid rgba(255,77,77,0.3);}
+#pfApp .badge-waiting{background: rgba(185, 129, 70,0.15); color: var(--accent-orange); padding: 0.3rem 0.75rem; border-radius: 20px; border: 1px solid var(--accent-orange); animation: pulseOrangeRow 2s infinite; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; display: inline-block;}
+@keyframes pulseOrangeRow{ 0% { box-shadow: 0 0 0 0 rgba(185, 129, 70,0.4); } 70% { box-shadow: 0 0 0 8px rgba(185, 129, 70,0); } 100% { box-shadow: 0 0 0 0 rgba(185, 129, 70,0); } }
+#pfApp .act-hint{font-size: 0.78rem; font-weight: 800; color: var(--accent-orange); white-space: nowrap;}
+#pfApp .icon-btn{color: var(--danger-red); border: none; background: rgba(255,77,77,0.08); width: 34px; height: 34px; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s;}
+#pfApp .icon-btn:hover{background: var(--danger-red); color: white;}
+#pfApp .icon-btn svg{width: 17px; height: 17px;}
+#pfApp .modal-overlay{position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(62, 39, 35, 0.5); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; padding: 0.75rem; opacity: 0; pointer-events: none; transition: 0.3s; z-index: 100;}
+#pfApp .modal-overlay.active{opacity: 1; pointer-events: auto;}
+#pfApp .floating-stat{position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 0.2rem; font-weight: 800; z-index: 101;}
+#pfApp .floating-stat.left{left: 3%; align-items: flex-start;}
+#pfApp .floating-stat.right{right: 3%; align-items: flex-end; text-align: right;}
+#pfApp .fs-label{font-size: 0.95rem; color: rgba(255, 255, 255, 0.85); text-transform: uppercase; letter-spacing: 1px;}
+#pfApp .fs-val{font-size: 2.8rem; color: white; line-height: 1; text-shadow: 0 4px 15px rgba(0,0,0,0.3);}
+#pfApp .fs-val.text-red{color: #ff6b6b;}
+#pfApp .fs-note{font-size: 0.8rem; color: rgba(255, 255, 255, 0.75);}
+@media (max-width: 1100px){
+#pfApp .floating-stat{display: none;}
+}
+#pfApp .modal-content{position: relative; width: min(980px, 100%); max-height: 94vh; display: flex; flex-direction: column; background: linear-gradient(135deg, rgba(255,255,255,0.98), rgba(255,255,255,0.92)); border-radius: 26px; overflow: hidden; transform: scale(0.95); transition: 0.4s; border: 2px solid white; box-shadow: 0 20px 60px rgba(0,0,0,0.2); z-index: 102;}
+#pfApp .modal-overlay.active .modal-content{transform: scale(1);}
+#pfApp .modal-header{display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; padding: 1rem 1.6rem; background: rgba(255,255,255,0.95); border-bottom: 1px solid rgba(0,0,0,0.05); flex-shrink: 0;}
+#pfApp .modal-header h2{font-size: 1.3rem; font-weight: 800; color: var(--text-brown);}
+#pfApp .order-chip{font-size: 0.8rem; font-weight: 800; color: var(--accent-orange); background: rgba(185, 129, 70,0.12); border-radius: 100px; padding: 0.3rem 1rem; margin-right: auto;}
+#pfApp .close-btn{background: rgba(0,0,0,0.05); border: none; cursor: pointer; width: 36px; height: 36px; border-radius: 50%; display: flex; justify-content: center; align-items: center; transition: 0.2s; flex-shrink: 0;}
+#pfApp .close-btn:hover{background: var(--danger-red); color: white; transform: rotate(90deg);}
+#pfApp .modal-body{padding: 1.2rem 1.6rem 1.5rem; overflow-y: auto; flex-grow: 1; scroll-behavior: smooth;}
+#pfApp .field-diff-badge{font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.7rem; border-radius: 6px; margin-top: 0.3rem; display: inline-block; width: fit-content;}
+#pfApp .diff-pos{background: rgba(78, 154, 99, 0.2); color: #1e7e34;}
+#pfApp .diff-neg{background: rgba(255, 77, 77, 0.2); color: #c82333;}
+#pfApp .form-section{background: rgba(255,255,255,0.6); border-radius: 16px; padding: 1.1rem 1.2rem; margin-bottom: 1rem; border: 1px solid white; box-shadow: inset 0 2px 10px rgba(255,255,255,0.5);}
+#pfApp .form-section.green{background: rgba(78, 154, 99, 0.10); border-color: rgba(78, 154, 99, 0.3);}
+#pfApp .section-title{font-size: 0.8rem; font-weight: 800; color: var(--accent-green); text-transform: uppercase; margin-bottom: 0.9rem; letter-spacing: 1px; display: flex; align-items: center; gap: 0.5rem;}
+#pfApp .section-title svg{width: 16px; height: 16px;}
+#pfApp .form-grid{display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem;}
+#pfApp .form-grid.three{grid-template-columns: repeat(3, 1fr);}
+#pfApp .form-group{display: flex; flex-direction: column; gap: 0.35rem; min-width: 0;}
+#pfApp .form-group label{font-size: 0.7rem; font-weight: 800; color: var(--accent-brown); text-transform: uppercase;}
+#pfApp .input-glass{width: 100%; padding: 0.6rem 0.9rem; border-radius: 10px; border: 2px solid transparent; background: white; color: var(--text-brown); font-family: inherit; font-size: 0.9rem; font-weight: 600; transition: 0.3s; box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);}
+#pfApp .input-glass:focus{outline: none; border-color: var(--accent-green); box-shadow: 0 8px 20px rgba(111, 150, 100, 0.15);}
+#pfApp .input-glass[readonly]{background: rgba(0,0,0,0.04); color: var(--accent-brown); cursor: not-allowed;}
+#pfApp .must-fill{animation: pulseOrangeInput 2.5s infinite; border-color: var(--accent-orange);}
+@keyframes pulseOrangeInput{ 0% { box-shadow: 0 0 0 0 rgba(185, 129, 70,0.3); } 70% { box-shadow: 0 0 0 8px rgba(185, 129, 70,0); } 100% { box-shadow: 0 0 0 0 rgba(185, 129, 70,0); } }
+#pfApp .form-footer{position: sticky; bottom: -1.5rem; padding: 1rem 0 0.5rem; background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0.95) 35%); display: flex; gap: 0.8rem;}
+#pfApp .btn-submit{font-size: 1rem; padding: 0.9rem; border-radius: 12px; flex: 1; background: var(--text-brown); color: white; font-weight: 800; border: none; cursor: pointer; transition: 0.3s; font-family: inherit;}
+#pfApp .btn-submit:hover{background: var(--accent-orange); transform: translateY(-2px);}
+#pfApp .btn-ghost{padding: 0.9rem 1.5rem; border-radius: 12px; border: none; background: rgba(62,39,35,0.08); color: var(--text-brown); font-weight: 800; font-family: inherit; cursor: pointer;}
+#pfApp .btn-ghost:hover{background: rgba(62,39,35,0.15);}
+#pfApp .toast{position: fixed; top: 1.5rem; right: -400px; background: white; border-left: 6px solid var(--accent-orange); padding: 1rem 1.5rem; border-radius: 12px; box-shadow: var(--shadow-soft); transition: 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); z-index: 9999; font-weight: 800;}
+#pfApp .toast.show{right: 1.5rem;}
+#pfApp .report-box{background: rgba(250, 248, 245, 0.7);
+            backdrop-filter: blur(28px) saturate(180%);
+            -webkit-backdrop-filter: blur(28px) saturate(180%);
+            border-radius: 28px;
+            padding: 1.5rem 1.6rem;
+            border: 1px solid rgba(255, 255, 255, 0.95);
+            box-shadow: 
+                0 24px 48px rgba(62, 39, 35, 0.08), 
+                inset 0 2px 6px rgba(255, 255, 255, 1), 
+                inset 0 -1px 2px rgba(0, 0, 0, 0.02);}
+#pfApp .report-head{display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; border-bottom: 1px solid rgba(62, 39, 35, 0.06); padding-bottom: 1rem; margin-bottom: 0.5rem;}
+#pfApp .report-hint{font-size: 0.75rem; font-weight: 700; color: rgba(62, 39, 35, 0.5); margin-top: 0.8rem;}
+#pfApp .report-grid{display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.9rem; margin-top: 1rem; align-items: start;}
+#pfApp .report-item{display: flex; justify-content: space-between; gap: 0.6rem; 
+            background: rgba(255, 255, 255, 0.65); 
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+            border-radius: 18px; 
+            padding: 0.95rem 1.2rem; 
+            font-size: 0.88rem; 
+            align-items: center; 
+            transition: 0.3s cubic-bezier(0.25, 1, 0.5, 1); 
+            user-select: none; cursor: pointer;}
+#pfApp .report-item:hover{background: rgba(255, 255, 255, 0.9); transform: scale(1.015); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);}
+#pfApp .report-item span{color: #6D4C41; font-weight: 700;}
+#pfApp .report-item strong{color: #3E2723;}
+#pfApp .ri-exp{display: flex; gap: 0.7rem; align-items: flex-start; 
+            font-size: 0.85rem; font-weight: 600; line-height: 1.5; color: var(--text-brown); 
+            background: rgba(255, 255, 255, 0.45); 
+            backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            border-top: none;
+            border-radius: 0 0 18px 18px;
+            box-shadow: inset 0 4px 12px rgba(0,0,0,0.02);
+            padding: 1rem 1.2rem; 
+            margin-top: -6px;}
+#pfApp .ri-tip{width: 22px; height: 22px; border-radius: 50%; background: var(--accent-green); color: white; font-size: 0.75rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-style: normal; margin-top: 2px;}
+#pfApp .text-red{color: var(--danger-red) !important; font-weight: 900;}
+#pfApp .text-green{color: var(--success-green) !important; font-weight: 900;}
+#pfApp .clickable-status{cursor: pointer; padding: 0.45rem 1.1rem; border-radius: 12px; background: rgba(255, 255, 255, 0.6); border: 1px solid rgba(255, 255, 255, 0.8); box-shadow: 0 2px 8px rgba(0,0,0,0.02); transition: 0.2s; user-select: none; font-size: 0.9rem;}
+#pfApp .clickable-status:hover{transform: scale(1.04); background: rgba(255,255,255,0.9);}
+#pfApp .inline-explanation{margin-top: 0.8rem; padding: 1rem 1.3rem; background: rgba(255,255,255,0.5); backdrop-filter: blur(8px); border-radius: 16px; font-size: 0.88rem; font-weight: 600; line-height: 1.5; color: var(--text-brown); border: 1px solid rgba(255,255,255,0.8);}
+@media (max-width: 1000px){
+#pfApp .form-grid{grid-template-columns: repeat(2, 1fr);}
+#pfApp .form-grid.three{grid-template-columns: repeat(2, 1fr);}
+#pfApp .report-grid{grid-template-columns: 1fr;}
+}
+@media (max-width: 640px){
+#pfApp .app{height: auto; min-height: 100vh; padding: 1rem; gap: 1rem;}
+#pfApp .topbar{flex-wrap: wrap;}
+#pfApp .topbar-center{order: 3; flex-basis: 100%;}
+#pfApp .search-bar{max-width: none;}
+#pfApp .panel{min-height: 400px;}
+#pfApp .form-grid, #pfApp .form-grid.three{grid-template-columns: 1fr;}
+#pfApp table, #pfApp tbody, #pfApp tr, #pfApp td{display: block;}
+#pfApp thead{display: none;}
+#pfApp tr.clickable-row{display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 1rem; padding: 0.8rem 1rem; margin: 0.5rem; border-radius: 12px; border: 1px solid white; background: rgba(255,255,255,0.6);}
+#pfApp tr.row-done td, #pfApp tr.row-wait td{background: transparent;}
+#pfApp tr.row-done td:first-child, #pfApp tr.row-wait td:first-child{box-shadow: none;}
+#pfApp tr.row-done{box-shadow: inset 4px 0 0 var(--success-green);}
+#pfApp tr.row-wait{box-shadow: inset 4px 0 0 var(--accent-orange);}
+#pfApp tr.row-error{box-shadow: inset 4px 0 0 var(--danger-red); animation: pulseErrorTd 1.5s infinite;}
+#pfApp td{border: none; padding: 0.2rem 0; text-align: left !important;}
+#pfApp td::before{content: attr(data-label); display: block; font-size: 0.65rem; text-transform: uppercase; color: var(--accent-brown); font-weight: 800; margin-bottom: 0.1rem;}
+}
+@keyframes blobDrift{ to { transform: translate3d(2.5%, -2.5%, 0) scale(1.1); } }
+#pfApp .kpi, #pfApp .panel, #pfApp .floating-stat{background: linear-gradient(145deg, rgba(255,253,247,0.68), rgba(255,253,247,0.24)) !important;
+            border: 1px solid rgba(255,255,255,0.72) !important;
+            box-shadow: 0 14px 36px rgba(58,42,34,0.12), inset 0 1.5px 1px rgba(255,255,255,0.95), inset 0 -1px 1px rgba(255,255,255,0.35) !important;}
+#pfApp .status-badge, #pfApp .search-bar{background: linear-gradient(145deg, rgba(255,253,247,0.72), rgba(255,253,247,0.34)) !important;
+            border: 1px solid rgba(255,255,255,0.8) !important;
+            box-shadow: 0 8px 24px rgba(58,42,34,0.1) !important;}
+#pfApp .search-bar{overflow: hidden;}
+#pfApp .search-bar input{background: transparent !important; box-shadow: none !important; border: none !important;}
+#pfApp .search-bar:focus-within{transform: none; box-shadow: 0 12px 30px rgba(63,90,60,0.2), 0 0 0 4px rgba(111,150,100,0.18) !important;}
+#pfApp .brand-icon{background: linear-gradient(145deg, #9DBB93, #4F6F48); box-shadow: 0 10px 22px rgba(63,90,60,0.35), inset 0 2px 2px rgba(255,255,255,0.55), inset 0 -3px 6px rgba(0,0,0,0.12);}
+#pfApp .brand-title{color: #3F5A3C;}
+#pfApp .panel{border-radius: 26px;}
+#pfApp .panel-head{border-bottom: 1px solid rgba(90,63,48,0.08);}
+#pfApp .tab{background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); box-shadow: inset 0 1px 1px #fff;}
+#pfApp .tab.active{background: linear-gradient(135deg, #7FA073, #3F5A3C); border-color: transparent; box-shadow: 0 6px 16px rgba(63,90,60,0.32), inset 0 1px 1px rgba(255,255,255,0.4);}
+#pfApp .table-wrap{perspective: none;}
+#pfApp thead{transform: none !important;}
+#pfApp thead th{background: rgba(247,241,229,0.9) !important; box-shadow: none !important; border-bottom: 1px solid rgba(90,63,48,0.14) !important;}
+#pfApp td{border-bottom: 1px solid rgba(90,63,48,0.08);}
+#pfApp tr.row-done td{background: rgba(78,154,99,0.11);}
+#pfApp tr.row-wait td{background: rgba(185,129,70,0.11);}
+#pfApp tr.clickable-row:hover td{background: rgba(255,255,255,0.7) !important;}
+#pfApp .pill-done{background: rgba(78,154,99,0.18); color: #2F7A48;}
+#pfApp .badge-waiting{background: rgba(185,129,70,0.16); color: #8F5F2A;}
+:root{--mw: min(940px, calc(100vw - 400px));}
+@media (max-width: 1100px){
+:root{--mw: 100%;}
+}
+#pfApp .modal-overlay{background: rgba(58,42,34,0.32);}
+#pfApp .modal-content{width: var(--mw) !important; background: linear-gradient(145deg, rgba(255,253,247,0.93), rgba(247,241,229,0.82)) !important;
+            border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 30px 80px rgba(58,42,34,0.28), inset 0 1.5px 1px #fff;}
+#pfApp .modal-header{background: transparent; border-bottom: 1px solid rgba(90,63,48,0.08);}
+#pfApp .form-section{background: rgba(255,255,255,0.5); box-shadow: inset 0 1px 2px rgba(255,255,255,0.8), 0 2px 8px rgba(58,42,34,0.04);}
+#pfApp .form-section.green{background: linear-gradient(145deg, rgba(111,150,100,0.18), rgba(255,253,247,0.4)); border-color: rgba(111,150,100,0.35);}
+#pfApp .input-glass{background: rgba(255,255,255,0.82); border: 1.5px solid rgba(90,63,48,0.08);}
+#pfApp .input-glass:focus{border-color: var(--accent-green); box-shadow: 0 0 0 4px rgba(111,150,100,0.18);}
+#pfApp .input-glass[readonly]{background: rgba(90,63,48,0.05);}
+#pfApp .btn-submit{background: linear-gradient(135deg, #7FA073, #3F5A3C); box-shadow: 0 10px 24px rgba(63,90,60,0.35), inset 0 1px 1px rgba(255,255,255,0.45);}
+#pfApp .btn-submit:hover{background: linear-gradient(135deg, #8FB083, #4A6A46);}
+#pfApp .form-footer{background: linear-gradient(180deg, rgba(247,241,229,0), rgba(247,241,229,0.95) 35%);}
+#pfApp .floating-stat{position: absolute; width: 150px; padding: 1.1rem 0.9rem; border-radius: 30px; align-items: center !important; text-align: center !important; gap: 0.3rem;
+            top: 50%; transform: none; translate: 0 -50%; animation: fsBob 5.5s ease-in-out infinite;}
+#pfApp .floating-stat.left{left: calc(50% - var(--mw) / 2 - 165px); right: auto; box-shadow: 0 14px 36px rgba(58,42,34,0.12), 0 0 44px rgba(111,150,100,0.3), inset 0 1.5px 1px rgba(255,255,255,0.95) !important;}
+#pfApp .floating-stat.right{right: calc(50% - var(--mw) / 2 - 165px); left: auto; animation-delay: -2.7s; box-shadow: 0 14px 36px rgba(58,42,34,0.12), 0 0 44px rgba(196,87,74,0.26), inset 0 1.5px 1px rgba(255,255,255,0.95) !important;}
+@keyframes fsBob{ 0%, 100% { translate: 0 -50%; } 50% { translate: 0 calc(-50% - 12px); } }
+#pfApp .fs-label{font-size: 0.72rem; color: var(--accent-brown); display: flex; align-items: center; gap: 0.4rem;}
+#pfApp .fs-label::before{content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-green); animation: fsPing 2s infinite;}
+#pfApp .floating-stat.right .fs-label::before{background: var(--danger-red);}
+@keyframes fsPing{ 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+#pfApp .fs-val{font-size: 2.2rem; color: #3F5A3C; text-shadow: none;}
+#pfApp .fs-val.text-red{color: var(--danger-red);}
+#pfApp .fs-note{color: var(--accent-brown); font-weight: 700;}
+#pfApp .report-box{background: linear-gradient(145deg, rgba(255,253,247,0.7), rgba(247,241,229,0.5));}
+#pfApp .report-item{background: rgba(255,255,255,0.7);}
+#pfApp .kpi, #pfApp .panel, #pfApp .floating-stat{background: rgba(255,252,245,0.9) !important; box-shadow: 0 6px 18px rgba(58,42,34,0.10) !important;}
+#pfApp .floating-stat.left{box-shadow: 0 6px 18px rgba(111,150,100,0.3) !important;}
+#pfApp .floating-stat.right{box-shadow: 0 6px 18px rgba(196,87,74,0.28) !important;}
+#pfApp .status-badge, #pfApp .search-bar{background: rgba(255,252,245,0.95) !important; box-shadow: 0 3px 10px rgba(58,42,34,0.10) !important;}
+#pfApp thead th{background: #F6F0E4 !important;}
+#pfApp .report-box{background: #FBF7EE !important; box-shadow: 0 6px 18px rgba(58,42,34,0.10) !important;}
+#pfApp .report-item{background: rgba(255,255,255,0.85) !important; box-shadow: none !important;}
+#pfApp .ri-exp, #pfApp .inline-explanation{background: rgba(255,255,255,0.7) !important;}
+#pfApp .modal-overlay{background: rgba(58,42,34,0.5) !important; visibility: hidden; transition: opacity .2s ease, visibility 0s linear .2s !important;}
+#pfApp .modal-overlay.active{visibility: visible; transition: opacity .2s ease !important;}
+#pfApp .modal-content{background: #FBF7EE !important; box-shadow: 0 18px 50px rgba(58,42,34,0.28) !important; transition: transform .25s ease !important;}
+@keyframes blink{ 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+#pfApp .pulse-dot.online, #pfApp .pulse-dot.offline{animation: blink 1.8s ease-in-out infinite !important;}
+#pfApp tr.row-error td, #pfApp tr.row-error{animation: none !important;}
+#pfApp tr.row-error td{background: rgba(255,77,77,0.12) !important;}
+#pfApp .badge-waiting{animation: none !important;}
+#pfApp .must-fill{animation: none !important; border-color: var(--accent-orange) !important; box-shadow: 0 0 0 3px rgba(185,129,70,0.22) !important;}
+#pfApp .floating-stat{will-change: translate;}
+#pfApp .fs-label::before{animation: blink 2s ease-in-out infinite !important;}
+#pfApp .table-wrap{scroll-behavior: auto; perspective: none; overscroll-behavior: contain;}
+#pfApp .modal-body{scroll-behavior: auto;}
+#pfApp .kpi, #pfApp .search-bar{transition: transform .2s ease !important;}
+#pfApp .tab, #pfApp .btn-submit, #pfApp .btn-ghost, #pfApp .icon-btn, #pfApp .close-btn{transition: transform .15s ease, background-color .15s ease, color .15s ease !important;}
+#pfApp .input-glass{transition: border-color .15s, box-shadow .15s !important;}
+#pfApp tr.clickable-row{transition: none;}
+#pfApp .report-item{transition: transform .15s ease !important;}
+#pfApp .form-group.full{grid-column: 1 / -1;}
+#pfApp textarea.input-glass{resize: vertical; min-height: 60px;}
+#pfApp .return-banner{background: rgba(185,129,70,0.12); border: 1px solid rgba(185,129,70,0.45); border-radius: 14px; padding: .8rem 1rem; font-size: .85rem; font-weight: 600; margin-bottom: 1rem; line-height: 1.5;}
+#pfApp .app{gap: 1.2rem; padding: 1.5rem 2rem;}
+#pfApp .panel-head{padding: 1rem 1.4rem;}
+#pfApp thead th{padding: 0.8rem 1rem; font-size: 0.68rem; white-space: nowrap;}
+#pfApp td{padding: 0.8rem 1rem; font-size: 0.9rem; font-variant-numeric: tabular-nums;}
+#pfApp td.num{text-align: right;}
+#pfApp tr.row-done td, #pfApp tr.row-wait td{background: transparent !important;}
+#pfApp tr.clickable-row:hover td{background: rgba(111,150,100,0.10) !important;}
+#pfApp .tpill{display: inline-block; padding: 0.22rem 0.75rem; border-radius: 100px; font-weight: 800; font-size: 0.72rem;}
+#pfApp .tpill.nat{background: rgba(139,107,88,0.16); color: #6B4A3A;}
+#pfApp .tpill.was{background: rgba(111,150,100,0.2); color: #3F5A3C;}
+#pfApp .lim-pos{color: var(--success-green); font-weight: 800;}
+#pfApp .lim-neg{color: var(--danger-red); font-weight: 800;}
+@keyframes defectBeep{ 0%, 100% { background-color: rgba(255,77,77,0.06); } 50% { background-color: rgba(255,77,77,0.30); } }
+#pfApp tr.row-defect td{animation: defectBeep 1.1s ease-in-out infinite;}
+#pfApp tr.row-defect td:first-child{box-shadow: inset 4px 0 0 var(--danger-red);}
+#pfApp tr.row-defect:hover td{animation: none; background-color: rgba(255,77,77,0.30) !important;}
+#pfApp .pill-error{animation: blink 1s ease-in-out infinite !important; font-weight: 900;}
+#pfApp #advancedReportSection .report-grid{display: block; margin-top: .6rem;}
+#pfApp .rp-top{display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: stretch;}
+#pfApp .rp-card{border-radius: 18px; padding: 1rem 1.1rem 1.1rem; display: flex; flex-direction: column; gap: .5rem;}
+#pfApp .rp-office{background: #E4F0FB; border: 1.5px solid #9CC6EA;}
+#pfApp .rp-factory{background: #F3E6D6; border: 1.5px solid #D2AE86;}
+#pfApp .rp-title{display: flex; align-items: center; gap: .45rem; font-size: 1.05rem; font-weight: 900; margin-bottom: .2rem;}
+#pfApp .rp-title svg{width: 18px; height: 18px;}
+#pfApp .rp-office .rp-title{color: #1F5E99;}
+#pfApp .rp-factory .rp-title{color: #8A5A2B;}
+#pfApp .rp-card .report-item{background: rgba(255,255,255,.75) !important; border-radius: 12px; padding: .65rem .9rem; font-size: .92rem; gap: .6rem;}
+#pfApp .rp-card .report-item:hover{transform: none;}
+#pfApp .rp-card .ri-exp{border-radius: 0 0 12px 12px; margin-top: -4px; padding: .7rem .9rem; font-size: .8rem;}
+#pfApp .rp-bottom-title{margin: 1.2rem 0 .6rem; font-size: .95rem; font-weight: 900; color: var(--text-brown);}
+#pfApp .rp-grid{display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; align-items: start;}
+#pfApp .rp-grid .report-item{border-radius: 12px; padding: .65rem .9rem; border: 1px solid rgba(90,63,48,.10); background: #fff !important;}
+#pfApp .rp-grid .report-item:hover{transform: none;}
+#pfApp .rp-diff{font-size: .72rem; font-weight: 800; padding: .12rem .5rem; border-radius: 99px; margin-left: .35rem; white-space: nowrap;}
+#pfApp .rp-diff.ok{background: rgba(78,154,99,.18); color: #2F7A48;}
+#pfApp .rp-diff.up{background: rgba(78,154,99,.18); color: #2F7A48;}
+#pfApp .rp-diff.down{background: rgba(196,87,74,.16); color: #B03A2E;}
+@media (max-width: 760px){
+#pfApp .rp-top, #pfApp .rp-grid{grid-template-columns: 1fr;}
+}
+#pfApp .rp-type{display: flex; align-items: center; justify-content: center; gap: .8rem; flex-wrap: wrap; padding: .8rem 1rem; margin-bottom: .8rem; background: #fff; border: 1.5px solid rgba(90,63,48,.14); border-radius: 16px; font-weight: 800;}
+#pfApp .rp-type-lbl{font-size: .7rem; text-transform: uppercase; color: var(--accent-brown); letter-spacing: .5px;}
+#pfApp .rp-type .tpill{font-size: 1rem; padding: .3rem 1.1rem;}
+#pfApp .rp-type-ord{font-size: .85rem; color: var(--accent-brown);}
+#pfApp .rp-cmp{display: grid; grid-template-columns: 1fr 1fr; gap: .55rem .8rem; align-items: start;}
+#pfApp .rp-pair{display: contents;}
+#pfApp .rp-head{border-radius: 14px; padding: .7rem 1rem;}
+#pfApp .rp-head .rp-title{margin: 0;}
+#pfApp .rp-cmp .report-item{border-radius: 12px; padding: .65rem .9rem;}
+#pfApp .rp-cmp .report-item:hover{transform: none;}
+#pfApp .rp-cmp .c-off .report-item{border-left: 5px solid #9CC6EA;}
+#pfApp .rp-cmp .c-fac .report-item{border-left: 5px solid #D2AE86;}
+#pfApp .xl-btn{display: inline-flex; align-items: center; gap: .45rem; padding: .5rem 1.1rem; border-radius: 100px; border: 1px solid rgba(29,111,66,.25); background: rgba(255,252,245,.95); color: #1D6F42; font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; box-shadow: 0 3px 10px rgba(58,42,34,.10);}
+#pfApp .xl-btn:hover{background: #fff; transform: translateY(-2px);}
+#pfApp .xl-btn svg{width: 17px; height: 17px;}
+#pfApp .pf-board{width: 100%; max-width: 1100px; margin: auto; height: min(74vh, 700px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; align-items: stretch;}
+#pfApp .pf-col{display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: 26px; background: rgba(255,252,245,.9); border: 1px solid rgba(255,255,255,.85); border-top: 6px solid var(--accent-orange); box-shadow: 0 8px 22px rgba(58,42,34,.12); transition: box-shadow .3s;}
+#pfApp .pf-col.defect{border-top-color: var(--danger-red);}
+#pfApp .pf-col.clean{border-top-color: var(--success-green);}
+#pfApp .pf-col.flash{box-shadow: 0 0 0 4px rgba(185,129,70,.45), 0 8px 22px rgba(58,42,34,.12);}
+#pfApp .pf-ch{display: flex; align-items: center; gap: .55rem; padding: .85rem 1.1rem; border-bottom: 1px solid rgba(90,63,48,.1); flex-shrink: 0;}
+#pfApp .pf-ch h2{font-size: 1.1rem; font-weight: 800;}
+#pfApp .pf-ch svg{width: 20px; height: 20px; color: var(--accent-orange);}
+#pfApp .pf-col.defect .pf-ch svg{color: var(--danger-red);}
+#pfApp .pf-col.clean .pf-ch svg{color: var(--success-green);}
+#pfApp .pf-ch small{font-weight: 700; font-size: .78rem; color: var(--accent-brown);}
+#pfApp .pf-count{margin-left: auto; min-width: 30px; text-align: center; padding: .15rem .7rem; border-radius: 100px; color: #fff; font-weight: 800; font-size: .85rem; background: var(--accent-orange);}
+#pfApp .pf-col.defect .pf-count{background: var(--danger-red);}
+#pfApp .pf-col.clean .pf-count{background: var(--success-green);}
+#pfApp .pf-cb{flex: 1; min-height: 0; overflow-y: auto; padding: .8rem; overscroll-behavior: contain;}
+#pfApp .pf-pill{padding: .2rem .7rem; border-radius: 100px; font-size: .72rem; font-weight: 800; text-transform: uppercase;}
+#pfApp .pf-pill.orange{background: rgba(185,129,70,.18); color: #8F5F2A;}
+#pfApp .pf-pill.green{background: rgba(78,154,99,.18); color: #2F7A48;}
+#pfApp .pf-pill.red{background: var(--danger-red); color: #fff;}
+@media (max-width: 900px){
+#pfApp .app{height: auto; min-height: 100vh;}
+#pfApp .pf-board{grid-template-columns: 1fr; height: auto;}
+#pfApp .pf-col{max-height: 70vh;}
+}
+#pfApp .fc{display: flex; align-items: center; gap: .8rem; padding: .85rem 1rem; margin-bottom: .75rem; border-radius: 20px; cursor: pointer; border: 2px solid transparent; box-shadow: 0 4px 12px rgba(58,42,34,.08); transition: transform .15s;}
+#pfApp .fc:hover{transform: translateY(-2px) scale(1.01);}
+#pfApp .fc.pf-new{background: rgba(255,236,208,.7); border-color: rgba(214,133,40,.5); animation: pfOrangeBeep 3.2s ease-in-out infinite !important;}
+#pfApp .fc.pf-defect{background: rgba(255,226,221,.75); border-color: rgba(196,87,74,.55); animation: pfRedBeep 3.2s ease-in-out infinite !important;}
+#pfApp .fc.pf-clean{background: rgba(214,238,220,.65); border-color: rgba(78,154,99,.4);}
+@keyframes pfOrangeBeep{ 0%, 100% { background-color: rgba(255,240,218,.75); box-shadow: 0 4px 12px rgba(58,42,34,.08); border-color: rgba(214,133,40,.35); } 50% { background-color: rgba(255,205,140,.95); box-shadow: 0 0 0 5px rgba(214,133,40,.3); border-color: rgba(214,133,40,1); } }
+@keyframes pfRedBeep{ 0%, 100% { background-color: rgba(255,236,232,.8); box-shadow: 0 4px 12px rgba(58,42,34,.08); border-color: rgba(196,87,74,.35); } 50% { background-color: rgba(247,150,138,.9); box-shadow: 0 0 0 5px rgba(196,87,74,.3); border-color: rgba(196,87,74,1); } }
+#pfApp .pf-ico{width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #fff; background: var(--accent-orange);}
+#pfApp .pf-defect .pf-ico{background: var(--danger-red);}
+#pfApp .pf-clean .pf-ico{background: var(--success-green);}
+#pfApp .pf-ico svg{width: 23px; height: 23px;}
+#pfApp .pf-main{flex: 1; min-width: 0;}
+#pfApp .pf-ord{font-size: 1.15rem; font-weight: 800;}
+#pfApp .pf-meta{display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin-top: .25rem; font-size: .88rem; font-weight: 700; color: var(--accent-brown);}
+#pfApp .pf-bags{text-align: center; line-height: 1.1; padding-left: .3rem;}
+#pfApp .pf-bags b{display: block; font-size: 1.6rem; font-weight: 800;}
+#pfApp .pf-bags small{font-size: .72rem; font-weight: 800; text-transform: uppercase; color: var(--accent-brown);}
+#pfApp .fc .icon-btn{width: 30px; height: 30px; flex-shrink: 0;}
+#pfApp .pf-ch h2{font-size: 1.25rem;}
+#pfApp .pf-ch small{font-size: .85rem;}
+:root{--cream: #F7F1E5; --g1: #3F5A3C; --g2: #6F8F63; --b1: #5A3F30; --b2: #8B6B58;}
+@keyframes pfBlobA{ from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(14vw, 10vh, 0) scale(1.18); } }
+@keyframes pfBlobB{ from { transform: translate3d(0,0,0) scale(1.1); } to { transform: translate3d(-16vw, -12vh, 0) scale(.92); } }
+#pfApp .pf-col, #pfApp .search-bar, #pfApp .status-badge, #pfApp .xl-btn, #pfApp .modal-content{background: linear-gradient(145deg, rgba(255,253,247,.88), rgba(250,246,236,.72)) !important;
+            border: 1px solid rgba(255,255,255,.75) !important;
+            box-shadow: 0 14px 36px rgba(58,42,34,.14), inset 0 1.5px 1px rgba(255,255,255,.95), inset 0 -1px 1px rgba(255,255,255,.3) !important;}
+#pfApp .pf-col{position: relative; border-radius: 30px !important; border-top: 1px solid rgba(255,255,255,.75) !important;}
+#pfApp .pf-col::before{content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(125deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 38%);}
+#pfApp .pf-col > *{position: relative;}
+#pfApp .pf-col.new{box-shadow: 0 14px 36px rgba(58,42,34,.14), inset 0 3px 0 rgba(214,133,40,.85), inset 0 1.5px 1px rgba(255,255,255,.9) !important;}
+#pfApp .pf-col.defect{box-shadow: 0 14px 36px rgba(58,42,34,.14), inset 0 3px 0 rgba(196,87,74,.9), inset 0 1.5px 1px rgba(255,255,255,.9) !important;}
+#pfApp .pf-col.clean{box-shadow: 0 14px 36px rgba(58,42,34,.14), inset 0 3px 0 rgba(78,154,99,.9), inset 0 1.5px 1px rgba(255,255,255,.9) !important;}
+#pfApp .pf-ch{border-bottom: 1px solid rgba(255,255,255,.65) !important;}
+#pfApp .pf-count{background: linear-gradient(145deg, #E1A257, #B9742A) !important; box-shadow: inset 0 1px 1px rgba(255,255,255,.6), 0 3px 8px rgba(58,42,34,.2);}
+#pfApp .pf-col.defect .pf-count{background: linear-gradient(145deg, #E3877B, #B2463A) !important;}
+#pfApp .pf-col.clean .pf-count{background: linear-gradient(145deg, #8FBF9C, #3E8A55) !important;}
+#pfApp .pf-ico{background: linear-gradient(145deg, #E7AE68, #B9742A) !important; box-shadow: 0 6px 14px rgba(58,42,34,.22), inset 0 2px 2px rgba(255,255,255,.6), inset 0 -3px 6px rgba(0,0,0,.12);}
+#pfApp .pf-defect .pf-ico{background: linear-gradient(145deg, #E98F84, #B2463A) !important;}
+#pfApp .pf-clean .pf-ico{background: linear-gradient(145deg, #9CC9A8, #3E8A55) !important;}
+#pfApp .fc{border-radius: 22px !important; box-shadow: 0 6px 16px rgba(58,42,34,.1), inset 0 1.5px 1px rgba(255,255,255,.9) !important;}
+#pfApp .fc.pf-clean{background: linear-gradient(145deg, rgba(214,238,220,.7), rgba(255,255,255,.4)) !important; border-color: rgba(255,255,255,.85) !important;}
+#pfApp .fc.pf-new, #pfApp .fc.pf-defect{border-width: 2px;}
+#pfApp .fc:hover{transform: translateY(-3px) scale(1.015);}
+#pfApp .brand-icon{background: linear-gradient(145deg, #9DBB93, #4F6F48) !important; box-shadow: 0 8px 20px rgba(63,90,60,.35), inset 0 2px 2px rgba(255,255,255,.55), inset 0 -4px 8px rgba(0,0,0,.12) !important;}
+#pfApp .brand-title{color: var(--g1);}
+#pfApp .search-bar{border-radius: 100px !important;}
+#pfApp .search-bar:focus-within{box-shadow: 0 12px 30px rgba(63,90,60,.22), 0 0 0 4px rgba(111,150,100,.2), inset 0 1px 1px #fff !important;}
+#pfApp .xl-btn{border-radius: 100px !important; color: var(--g1) !important;}
+#pfApp .xl-btn:hover{background: rgba(255,255,255,.85) !important;}
+#pfApp .modal-overlay{background: rgba(58,42,34,.45) !important;}
+#pfApp .modal-content{background: linear-gradient(145deg, rgba(255,253,247,.97), rgba(247,241,229,.94)) !important; border-radius: 30px !important; box-shadow: 0 30px 80px rgba(58,42,34,.3), inset 0 1.5px 1px #fff !important;}
+#pfApp .modal-header{background: transparent !important;}
+#pfApp .btn-submit{background: linear-gradient(135deg, #7FA073, #3F5A3C) !important; box-shadow: 0 10px 24px rgba(63,90,60,.35), inset 0 1px 1px rgba(255,255,255,.45) !important;}
+#pfApp *, #pfApp *::before, #pfApp *::after{backdrop-filter: none !important; -webkit-backdrop-filter: none !important;}
+</style>
+<style>
+/* ═══ room for the bottom shortcut bar ═══ */
+#saApp .body{padding-bottom:5.5rem}
+#saApp .card{height:calc(100vh - 11.6rem);height:calc(100dvh - 11.6rem)}
+@media(min-width:901px){#saApp .card.fit{max-height:calc(100vh - 11.6rem);max-height:calc(100dvh - 11.6rem)}}
+@media(max-width:1379px){#saApp .card{height:auto}}
+#saApp .toast{bottom:5.8rem}
+#pfApp .app{height:100vh;height:100dvh;padding-bottom:5.8rem}
+#pfApp .pf-board{height:min(calc(100dvh - 12.5rem),780px)}
+@media(max-width:900px){#pfApp .app{height:auto;min-height:100vh}#pfApp .pf-board{height:auto}}
+html.embed #pfApp .app{padding-bottom:5.8rem}
+
+/* ═══ PERFORMANCE · same colours and pulses, far less work for old PCs ═══ */
+@keyframes glowPulse{0%,100%{opacity:0}50%{opacity:1}}
+/* processing cards: the orange / red pulse is now a fading overlay (GPU) instead of repainting the card 60×/s */
+#pfApp .fc{position:relative;isolation:isolate}
+#pfApp .fc.pf-new,#pfApp .fc.pf-defect{animation:none!important}
+#pfApp .fc.pf-new{background-color:rgba(255,240,218,.75)!important;border-color:rgba(214,133,40,.35)!important}
+#pfApp .fc.pf-defect{background-color:rgba(255,236,232,.8)!important;border-color:rgba(196,87,74,.35)!important}
+#pfApp .fc.pf-new::before,#pfApp .fc.pf-defect::before{content:'';position:absolute;inset:-2px;border-radius:inherit;z-index:-1;pointer-events:none;opacity:0;animation:glowPulse 3.2s ease-in-out infinite;will-change:opacity}
+#pfApp .fc.pf-new::before{background:rgba(255,205,140,.95);border:2px solid rgba(214,133,40,1);box-shadow:0 0 0 5px rgba(214,133,40,.3)}
+#pfApp .fc.pf-defect::before{background:rgba(247,150,138,.9);border:2px solid rgba(196,87,74,1);box-shadow:0 0 0 5px rgba(196,87,74,.3)}
+/* orange "fill me" boxes keep their pulse, done by the graphics chip (fade lighter ↔ orange) instead of repainting */
+@keyframes gpuBeep{0%,100%{filter:saturate(.25) brightness(1.07)}50%{filter:none}}
+#saApp #f .in.need:not(:focus){animation:gpuBeep 3.6s ease-in-out infinite!important;will-change:filter;background-color:rgba(255,236,208,.95);border-color:rgba(224,138,46,1)}
+/* long lists only repaint themselves */
+#saApp .card-b,#pfApp .pf-cb{contain:content}
+@media(prefers-reduced-motion:reduce){#pfApp .fc::before{animation:none!important}}
+
+</style>
+</head>
+<body>
+<!-- ═══ MAIN MENU ═══ -->
+<div id="home" class="view">
+  <div class="h-top">
+    <div class="h-brand"><div class="h-logo"><i data-lucide="coffee"></i></div><div><b>Coffee ERP</b><small>Operations</small></div></div>
+    <div class="h-stt"><div class="h-dot" id="hDot"></div><span id="hStxt">Connecting…</span></div>
+    <button class="h-gear" onclick="configureServer()" title="Server address"><i data-lucide="settings"></i></button>
+  </div>
+  <div class="h-menu">
+    <div class="h-card c-sa" onclick="showView('arrival')" tabindex="0" onkeydown="if(event.key==='Enter')showView('arrival')">
+      <span class="h-cnt" id="hSaCnt" title="Waiting for examination" style="display:none">0</span>
+      <div class="h-ic"><i data-lucide="truck"></i></div><span class="h-t">Site Arrival</span><small>New arrival · examination · stock</small>
+    </div>
+    <div class="h-card c-pf" onclick="showView('processing')" tabindex="0" onkeydown="if(event.key==='Enter')showView('processing')">
+      <span class="h-cnt" id="hPfCnt" title="New orders" style="display:none">0</span>
+      <div class="h-ic"><i data-lucide="factory"></i></div><span class="h-t">Processing</span><small>Orders · output · reject</small>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ BOTTOM SHORTCUT BAR ═══ -->
+<nav class="dock" id="dock">
+  <a class="t-home" data-v="home" onclick="showView('home')" title="Main menu"><span class="dk-ic"><i data-lucide="layout-grid"></i></span><span class="dk-l">Menu</span></a>
+  <a class="t-site" data-v="arrival" onclick="showView('arrival')"><span class="dk-ic"><i data-lucide="map-pin"></i></span><span class="dk-l">Site Arrival</span></a>
+  <a class="t-proc" data-v="processing" onclick="showView('processing')"><span class="dk-ic"><i data-lucide="factory"></i></span><span class="dk-l">Processing</span></a>
+</nav>
+
+<section id="saApp" class="view hidden">
+
+<header class="bar">
+  <h1><i data-lucide="truck"></i>Site Arrival</h1>
+  <div class="search"><i data-lucide="search"></i><input id="q" placeholder="Search voucher, site, plate…" oninput="render()"></div>
+  <div class="stt"><div class="dot" id="dot"></div><span id="stxt">Connecting…</span></div>
+  <button class="gear" onclick="configureServer()" title="Server"><i data-lucide="settings"></i></button>
+</header>
+
+<div class="body">
+  <!-- INVENTORY (far left) -->
+  <div class="card fit">
+    <div class="card-h"><i data-lucide="package" style="width:18px;height:18px;color:var(--brown)"></i>Inventory</div>
+    <div class="card-b" id="lInv"></div>
+  </div>
+
+  <!-- NEW ARRIVAL -->
+  <div class="card">
+    <div class="card-h"><i data-lucide="file-plus-2" style="width:18px;height:18px;color:var(--green)"></i>New Arrival <small>fill in &amp; send to examination</small></div>
+    <form id="f" onsubmit="send(event)">
+      <div class="card-b">
+        <div class="edit-b hidden" id="editB"></div>
+        <div class="fs"><div class="fs-t">Core Info</div><div class="g">
+          <div class="f w"><label>Plate Number</label><input class="in plate" id="plate" list="plateList" placeholder="Type plate → finance data fills in" autocomplete="off" required oninput="plateMatch()"><datalist id="plateList"></datalist><small class="h" id="pSt"></small>
+            <div class="fin-box hidden" id="finBox"></div></div>
+          <div class="f w"><label>Voucher Coffee &amp; Tea</label><input class="in" id="voucher" placeholder="VN-2026-001" autocomplete="off" required><small class="h" id="vSt"></small></div>
+          <div class="f"><label>Date Loaded</label><input class="in" type="date" id="dLoad" required oninput="transit()"></div>
+          <div class="f"><label>Date Arrived</label><input class="in" type="date" id="dArr" required oninput="transit()"></div>
+          <div class="f w"><small class="h" id="tSt"></small></div>
+          <div class="f w"><label>Site Name</label><input class="in" id="site" list="siteList" required><datalist id="siteList"></datalist></div>
+        </div></div>
+        <div class="fs"><div class="fs-t">Coffee Details</div><div class="g">
+          <div class="f"><label>Coffee Type</label><select class="in" id="type" required><option value="">Select</option><option>Natural</option><option>Washed</option></select></div>
+          <div class="f"><label>Grade</label><select class="in" id="grade" required><option value="">Select</option><option>Speciality</option><option>Q1</option><option>Q2</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>UG</option></select></div>
+          <div class="f"><label>Lot Number</label><input class="in" id="lot" maxlength="4" inputmode="numeric" placeholder="e.g. 1234" required oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,4);lotChk()"><small class="h" id="lSt"></small></div>
+          <div class="f"><label>CUP (%)</label><input class="in" type="number" step="0.01" id="cup" required oninput="if(this.value>100)this.value=100"></div>
+          <div class="f w"><label>Plomp / Seal Number</label><input class="in" id="plomp" placeholder="Plomp / Seal #" required></div>
+          <div class="f"><label>Bag Arrival</label><input class="in" type="number" id="bags" required></div>
+          <div class="f"><label>Additional Bag</label><input class="in" type="number" id="addBags" placeholder="Optional"></div>
+          <div class="f"><label>KG at Source (Feresula)</label><input class="in kg" id="kgSrc" required></div>
+          <div class="f"><label>KG Arrival</label><input class="in kg" id="kgArr" required></div>
+        </div></div>
+        <div class="fs"><div class="fs-t">Quality Control</div><div class="g">
+          <div class="f"><label>Moisture (%)</label><input class="in" type="number" step="0.1" id="moist" required oninput="moistChk()"><small class="h" id="mSt"></small></div>
+          <div class="f"><label>Smell</label><select class="in" id="smell"><option value="Clean">Clean / Normal</option><option>Mold</option><option>Earthy</option></select></div>
+          <div class="f w"><label>Foreign Matter</label><select class="in" id="foreign"><option value="None">None</option><option value="Green Grass">Green Grass</option><option>Stone</option><option value="Both">Green Grass &amp; Stone</option></select></div>
+        </div></div>
+        <div class="fs"><div class="fs-t">Logistics</div><div class="g">
+          <div class="f w"><label>Driver's Name</label><input class="in" id="driver" list="driverList" required><datalist id="driverList"></datalist></div>
+          <div class="f"><label>Car</label><select class="in" id="car" required onchange="payTog()"><option value="">Select</option><option>Company</option><option>Rental</option></select></div>
+          <div class="f hidden" id="payG"><label>Payment in Quintal</label><input class="in" type="number" step="0.01" id="pay"></div>
+        </div></div>
+      </div>
+      <div class="foot">
+        <button type="button" class="btn gh" onclick="resetForm()">Clear</button>
+        <button class="btn" id="btnSend" type="submit"><i data-lucide="send"></i><span id="btnTxt">Send Examination</span></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- EXAMINATION -->
+  <div class="card fit">
+    <div class="card-h"><i data-lucide="clipboard-list" style="width:18px;height:18px;color:var(--orange)"></i>Examination <small>sent · waiting</small><span class="cnt" id="cE" style="background:var(--orange)">0</span></div>
+    <div class="card-b" id="lE"></div>
+  </div>
+
+  <!-- APPROVED -->
+  <div class="card fit">
+    <div class="card-h"><i data-lucide="badge-check" style="width:18px;height:18px;color:var(--ok)"></i>Approved <small>confirmed in arrival</small><span class="cnt" id="cA" style="background:var(--ok)">0</span></div>
+    <div class="card-b" id="lA"></div>
+  </div>
+</div>
+
+<div class="ov hidden" id="ov" onclick="if(event.target===this)closeRep()"><div class="rep" id="repBox"></div></div>
+<div class="ov hidden" id="invOv" onclick="if(event.target===this)closeInv()"><div class="rep inv-rep" id="invBox"></div></div>
+<div class="toast" id="toast"></div>
+
+
+</section>
+
+<section id="pfApp" class="view hidden">
+
+
+    <div class="toast" id="liveToast">New Order Received!</div>
+
+    <div class="app">
+
+        <!-- TOP BAR -->
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand-icon"><i data-lucide="factory"></i></div>
+                <div>
+                    <div class="brand-title">Processing Plant</div>
+                    <div class="brand-sub">Factory Dashboard</div>
+                </div>
+            </div>
+            <div class="topbar-center">
+                <div class="search-bar">
+                    <i data-lucide="search" style="color:var(--accent-brown);"></i>
+                    <input type="text" id="globalSearch" placeholder="Search order, date, bags, KG, status..." oninput="renderTable()" autocomplete="off">
+                    <button class="clear-search hidden" id="clearSearch" onclick="clearSearchBox()" title="Clear">&times;</button>
+                </div>
+            </div>
+            <button type="button" class="xl-btn" onclick="exportFactoryXlsx()"><i data-lucide="file-spreadsheet"></i><span>Excel</span></button>
+            <div class="status-badge">
+                <div class="pulse-dot offline" id="serverPulse"></div>
+                <span id="serverText">Connecting...</span>
+            </div>
+        </header>
+
+        <!-- ORDER BOARD -->
+        <section class="pf-board">
+            <div class="pf-col new" id="colNew">
+                <div class="pf-ch"><i data-lucide="inbox"></i><h2>New Orders</h2><small id="pfNewSub"></small><span class="pf-count" id="pfNewCnt">0</span></div>
+                <div class="pf-cb" id="pfNewList"><div class="empty-state">Loading...</div></div>
+            </div>
+            <div class="pf-col defect" id="colDefect">
+                <div class="pf-ch"><i data-lucide="alert-triangle"></i><h2>Defect</h2><small id="pfDefSub"></small><span class="pf-count" id="pfDefCnt">0</span></div>
+                <div class="pf-cb" id="pfDefList"><div class="empty-state">Loading...</div></div>
+            </div>
+            <div class="pf-col clean" id="colClean">
+                <div class="pf-ch"><i data-lucide="package-check"></i><h2>Clean Finished</h2><small id="pfOkSub"></small><span class="pf-count" id="pfOkCnt">0</span></div>
+                <div class="pf-cb" id="pfOkList"><div class="empty-state">Loading...</div></div>
+            </div>
+        </section>
+    </div>
+
+    <!-- MODAL -->
+    <div class="modal-overlay" id="factoryModal">
+        <!-- Floating Left Text -->
+        <div class="floating-stat left">
+            <span class="fs-label">Order Bag</span>
+            <span class="fs-val" id="floatWtValue">0</span>
+        </div>
+
+        <!-- Floating Right Text -->
+        <div class="floating-stat right">
+            <span class="fs-label">Total Reject</span>
+            <span class="fs-val text-red" id="totalRejectSum">0</span>
+            <span class="fs-note" id="rejectNote"></span>
+        </div>
+
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitleText">Log Processing</h2>
+                <span class="order-chip" id="modalOrderChip"></span>
+                <button class="close-btn" type="button" onclick="closeFactoryModal()"><i data-lucide="x"></i></button>
+            </div>
+
+            <div class="modal-body">
+
+                <!-- REPORT (VISIBLE ONLY WHEN THE ORDER IS ALREADY PROCESSED) -->
+                <div id="advancedReportSection" class="report-box hidden">
+                    <div class="report-head">
+                        <div class="section-title" style="color: var(--success-green); margin: 0;"><i data-lucide="bar-chart-2"></i> Report</div>
+                        <div id="reportStatusBadge" class="clickable-status" onclick="document.getElementById('statusExplanationBox').classList.toggle('hidden')"></div>
+                    </div>
+                    <div id="statusExplanationBox" class="inline-explanation hidden"></div>
+                    <div class="report-hint">Tap any line to see what it means.</div>
+                    <div class="report-grid" id="reportGridContent"></div>
+                </div>
+
+                <!-- FORM -->
+                <div id="returnBanner" class="return-banner hidden"></div>
+                <form id="factoryForm" onsubmit="handleFormSubmit(event)">
+                    <div id="formInputsContainer">
+
+                        <div class="form-section">
+                            <div class="section-title"><i data-lucide="file-text"></i> Order Details</div>
+                            <div class="form-grid">
+                                <div class="form-group"><label>Order Number</label><input type="text" id="facOrder" class="input-glass" readonly required></div>
+                                <div class="form-group"><label>Ordered Date (Locked)</label><input type="date" id="facDate" class="input-glass" readonly required></div>
+                                <div class="form-group"><label>Certificate Number</label><input type="text" id="facCert" class="input-glass" readonly required></div>
+                                <div class="form-group"><label>Coffee Type*</label><select id="facType" class="input-glass must-fill" required><option value="">Select</option><option value="Natural">Natural</option><option value="Washed">Washed</option></select></div>
+                            </div>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="section-title"><i data-lucide="scale"></i> Office Request vs Factory Actual</div>
+                            <div class="form-grid three">
+                                <!-- KG Row: Office -> Difference -> Factory -->
+                                <div class="form-group"><label>Office Request (KG)</label><input type="text" id="facProcWt" class="input-glass" readonly required></div>
+                                <div class="form-group"><label style="text-align: center;">KG Difference</label><div id="kgLossBadge" class="field-diff-badge" style="margin: auto;">0 KG</div></div>
+                                <div class="form-group">
+                                    <label>Factory Actual (KG)*</label>
+                                    <input type="text" id="facExportWt" class="input-glass must-fill" oninput="formatNumberInput(this); calcLosses(); clearPulse(this);" required>
+                                </div>
+
+                                <!-- Bag Row: Office -> Difference -> Factory -->
+                                <div class="form-group">
+                                    <label>Requested Bags / KG per bag</label>
+                                    <div style="display:flex; gap:0.5rem;">
+                                        <input type="text" id="facReqBags" class="input-glass" readonly required>
+                                        <input type="text" id="facReqBagKg" class="input-glass" style="width: 90px; text-align: center;" readonly placeholder="KG/Bag">
+                                    </div>
+                                </div>
+                                <div class="form-group"><label style="text-align: center;">Bag Difference</label><div id="bagLossBadge" class="field-diff-badge" style="margin: auto;">0 Bags</div></div>
+                                <div class="form-group">
+                                    <label>Factory Actual (Bag)* / KG per bag</label>
+                                    <div style="display:flex; gap:0.5rem;">
+                                        <input type="text" id="facExpBags" class="input-glass must-fill" oninput="formatNumberInput(this); calcLosses(); clearPulse(this);" required>
+                                        <input type="text" id="facExpBagKg" class="input-glass" style="width: 90px; text-align: center;" placeholder="Manual" oninput="formatNumberInput(this); syncFinalBagKg();">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-section green">
+                            <div class="section-title" style="color: #1e8e4e;"><i data-lucide="package-check"></i> Final Output</div>
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label>Final Processed Bag* / KG per bag</label>
+                                    <div style="display:flex; gap:0.5rem;">
+                                        <input type="text" id="facFinalBag" class="input-glass must-fill" oninput="formatNumberInput(this); handleFinalBagsInput(this); calcLimut(); calcFinalDiff(); clearPulse(this);" required>
+                                        <input type="text" id="facFinalBagKg" class="input-glass" style="width: 90px; text-align: center;" readonly placeholder="auto">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>Final Processed KG*</label>
+                                    <input type="text" id="facFinalKg" class="input-glass must-fill" oninput="formatNumberInput(this); calcFinalDiff(); clearPulse(this);" required>
+                                    <div id="finalDiffBadge" class="field-diff-badge">0 KG</div>
+                                </div>
+                                <div class="form-group"><label>Limut (Final − Order bag)</label><input type="text" id="facLimut" class="input-glass" readonly placeholder="auto"><div id="limutBadge" class="field-diff-badge">0 Bags</div></div>
+                                <div class="form-group"><label>If under export weight*</label><select id="facUnder" class="input-glass must-fill" onchange="this.dataset.touched = 1; toggleUnder(); clearPulse(this);" required><option value="">Select</option><option value="No">No</option><option value="Yes">Yes</option></select></div>
+                                <div class="form-group full hidden" id="underNoteGroup"><label>Your opinion / what is needed (sent back to Request)*</label><textarea id="facUnderNote" class="input-glass" rows="2" placeholder="Why is it under? How many bags are needed?"></textarea></div>
+                            </div>
+                        </div>
+
+                       <div class="form-section">
+                            <div class="section-title"><i data-lucide="shield-check"></i> Reject</div>
+                            <div id="stagesContainer" style="margin-top: 0.5rem;">
+                                <div class="form-grid">
+                                    <div class="form-group"><label>Bag Mark Printing</label><input type="text" id="m_bag" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label>Pre Cleaner</label><input type="text" id="m_pre" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label>Destoner</label><input type="text" id="m_des" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label style="font-size: 0.95rem; font-weight: 900; color: var(--accent-brown);">ቀጭን ሰባራ</label><input type="text" id="m_grv" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label style="font-size: 0.95rem; font-weight: 900; color: var(--accent-brown);">ቂንጬ</label><input type="text" id="m_gra" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label style="font-size: 0.95rem; font-weight: 900; color: var(--accent-brown);">ወፍራም ሰባራ እና ጥቁር</label><input type="text" id="m_col" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label style="font-size: 0.95rem; font-weight: 900; color: var(--accent-brown);">ቃጫ</label><input type="text" id="m_kac" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label style="font-size: 0.95rem; font-weight: 900; color: var(--accent-brown);">ንፋስ</label><input type="text" id="m_nif" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label style="font-size: 0.95rem; font-weight: 900; color: var(--accent-brown);">ኤሊቬተር ጥራጊ</label><input type="text" id="m_tir" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                    <div class="form-group"><label style="font-size: 0.95rem; font-weight: 900; color: var(--accent-brown);">ዱቃ</label><input type="text" id="m_diq" class="input-glass" oninput="formatNumberInput(this); calcTotalReject();"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                    <div class="form-footer" id="formFooter">
+                        <button type="button" class="btn-ghost" onclick="closeFactoryModal()">Cancel</button>
+                        <button type="button" id="btnDeleteFac" class="btn-ghost hidden" style="color: var(--danger-red); border: 1px solid rgba(255,77,77,0.3);" onclick="deleteCurrentFac()">Delete</button>
+                        <button type="submit" id="submitBtn" class="btn-submit">Save Processing</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+
+</section>
+
+<script>
+/* ═══ MAIN MENU + BOTTOM SHORTCUT BAR ═══ */
+let currentView = 'home';
+const EMBED = new URLSearchParams(location.search).has('embed');   // shown inside Office (Processing only)
+if (EMBED) document.documentElement.classList.add('embed');
+const VIEW_TITLES = { home: 'Coffee ERP · Operations', arrival: 'Site Arrival · Coffee ERP', processing: 'Processing · Coffee ERP' };
+function homeStatus(on) {
+  const d = document.getElementById('hDot'), t = document.getElementById('hStxt');
+  if (d) d.className = 'h-dot' + (on ? ' on' : ''); if (t) t.textContent = on ? 'Server Online' : 'Offline';
+}
+function homeCount(id, n) { const e = document.getElementById(id); if (!e) return; e.textContent = n; e.style.display = n > 0 ? '' : 'none'; }
+function showView(v) {
+  if (!['home', 'arrival', 'processing'].includes(v)) v = 'home';
+  if (EMBED) v = 'processing';
+  currentView = v;
+  document.getElementById('home').classList.toggle('hidden', v !== 'home');
+  document.getElementById('saApp').classList.toggle('hidden', v !== 'arrival');
+  document.getElementById('pfApp').classList.toggle('hidden', v !== 'processing');
+  document.body.classList.toggle('in-module', v !== 'home');
+  document.querySelectorAll('#dock a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  try { history.replaceState(null, '', v === 'home' ? location.pathname + location.search : '#' + v); } catch (e) {}
+  document.title = VIEW_TITLES[v];
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', () => showView((location.hash || '').slice(1) || 'home'));
+showView((location.hash || '').slice(1) || 'home');
+
+</script>
+<script>
+/* ═══ SITE ARRIVAL ═══ */
+const COL = 'arr_exam';
+const EXAM_FIELDS = [['voucher','text'],['date_loaded','text'],['date_arrived','text'],['site','text'],['coffee_type','text'],['grade','text'],['lot','text'],['cup_result','number'],['plomp','text'],['moisture','number'],['smell','text'],['foreign_matter','text'],['bags','number'],['additional_bags','number'],['kg_source','number'],['kg_arrival','number'],['driver','text'],['plate','text'],['car_type','text'],['payment','number'],['status','text'],['deny_reason','text']];
+let pbUrl = 'http://127.0.0.1:8090';
+if (location.hostname && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') pbUrl = `http://${location.hostname}:8090`;
+let pb = new PocketBase(pbUrl), list = [], arrivals = [], reqs = [], facs = [], inv = [], finRows = [], editId = null, finMatchRow = null, asked = false, subbed = false;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const st = r => r.status || 'Pending';
+const norm = v => String(v || '').trim().toLowerCase();
+const n2 = v => (+v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+function toast(m, e) { const t = $('toast'); t.textContent = m; t.classList.toggle('err', !!e); t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3200); }
+function configureServer() { const u = prompt('Enter PocketBase Server URL:', pbUrl); if (u) { pbUrl = u; pb = new PocketBase(u); subbed = false; check(); } }
+
+async function check() {
+  try { const r = await fetch(pbUrl + '/api/health', { cache: 'no-store' }); if (!r.ok) throw 0; $('stxt').textContent = 'Server Online'; $('dot').className = 'dot on'; homeStatus(true); await load(); subscribe(); }
+  catch (e) { $('stxt').textContent = 'Offline'; $('dot').className = 'dot'; homeStatus(false); }
+}
+function subscribe() {
+  if (subbed) return; subbed = true;
+  ['arr_exam', 'fin_vertical', 'inv_arrivals', 'inv_requests', 'fac_processing'].forEach(c => { try { Promise.resolve(pb.collection(c).subscribe('*', () => load())).catch(() => {}); } catch (e) {} });
+}
+async function load() {
+  try {
+    list = await pb.collection(COL).getFullList({ sort: '-created', requestKey: null });
+    if (list.length && !('lot' in list[0]) && !schemaAsked) { schemaAsked = true; await fixSchema(); }
+  } catch (e) {
+    if (e && e.status === 404) { list = []; if (!asked && (asked = true) && confirm('The "arr_exam" collection does not exist yet.\nCreate it now? (asks for your admin login)')) await setup(); }
+  }
+  arrivals = await pb.collection('inv_arrivals').getFullList({ sort: '-created', requestKey: null }).catch(() => []);
+  const L = c => pb.collection(c).getFullList({ requestKey: null }).catch(() => []);
+  [reqs, facs] = await Promise.all([L('inv_requests'), L('fac_processing')]);
+  calcInv();
+  const vi = await pb.collection('fin_vertical').getFullList({ requestKey: null }).catch(() => []);
+  finRows = vi.filter(r => r.status === 'Waiting for Arrival' && norm(r.plate)).sort((a, b) => String(a.created).localeCompare(String(b.created)));
+  fillLists(); render(); renderInv(); viewStatus(); lotChk();
+  if (!editId && $('plate').value && !finMatchRow) plateMatch(true);
+}
+let schemaAsked = false;
+async function upgradeFields() {
+  const email = prompt('PocketBase admin / superuser email:'); if (!email) throw new Error('Cancelled');
+  const pass = prompt('PocketBase admin password (not stored):'); if (!pass) throw new Error('Cancelled');
+  try {
+    try { await pb.collection('_superusers').authWithPassword(email, pass); } catch (e) { if (pb.admins) await pb.admins.authWithPassword(email, pass); else throw e; }
+    const col = await pb.collections.getOne(COL);
+    if ('fields' in col) { const have = new Set(col.fields.map(f => f.name)); EXAM_FIELDS.forEach(([n, t]) => { if (!have.has(n)) col.fields.push({ name: n, type: t }); }); await pb.collections.update(col.id, { fields: col.fields }); }
+    else { const have = new Set((col.schema || []).map(f => f.name)); EXAM_FIELDS.forEach(([n, t]) => { if (!have.has(n)) col.schema.push({ name: n, type: t, required: false, options: {} }); }); await pb.collections.update(col.id, { schema: col.schema }); }
+  } finally { pb.authStore.clear(); }
+}
+async function fixSchema() {
+  if (!confirm('The examination collection has no "lot" field, so lot numbers are not saved and show empty in the Office.\nAdd the missing fields now? (asks for your admin login)')) return false;
+  try { await upgradeFields(); toast('Fields added ✓'); return true; } catch (e) { toast('Could not add fields: ' + (e.message || e), 'err'); return false; }
+}
+async function setup() {
+  const email = prompt('PocketBase admin / superuser email:'); if (!email) return;
+  const pass = prompt('PocketBase admin password (not stored):'); if (!pass) return;
+  try {
+    try { await pb.collection('_superusers').authWithPassword(email, pass); } catch (e) { if (pb.admins) await pb.admins.authWithPassword(email, pass); else throw e; }
+    const probe = await pb.collections.getList(1, 1), isNew = probe.items.length ? ('fields' in probe.items[0]) : true;
+    const rules = { listRule: '', viewRule: '', createRule: '', updateRule: '', deleteRule: '' };
+    try { await pb.collections.getOne(COL); } catch (e) {
+      const body = isNew
+        ? { name: COL, type: 'base', ...rules, fields: [...EXAM_FIELDS.map(([n, t]) => ({ name: n, type: t })), { name: 'created', type: 'autodate', onCreate: true, onUpdate: false }, { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true }] }
+        : { name: COL, type: 'base', ...rules, schema: EXAM_FIELDS.map(([n, t]) => ({ name: n, type: t, required: false, options: {} })) };
+      await pb.collections.create(body);
+    }
+    pb.authStore.clear(); toast('Collection ready'); await load();
+  } catch (e) { pb.authStore.clear(); toast('Setup failed: ' + (e.message || e), 'err'); }
+}
+function fillLists() {
+  const f = (id, arr) => $(id).innerHTML = [...new Set(arr.filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
+  f('siteList', [...list.map(r => r.site), ...arrivals.map(a => a.site), ...finRows.map(r => r.site)].filter(s => s !== 'Limut'));
+  f('driverList', [...list.map(r => r.driver), ...arrivals.map(a => a.driver)]);
+  f('plateList', [...finRows.map(r => r.plate), ...list.map(r => r.plate), ...arrivals.map(a => a.plate)]);
+}
+
+/* ── cards ── */
+function tile(r) {
+  const s = st(r), bags = (+r.bags || 0) + (+r.additional_bags || 0);
+  const cls = s === 'Denied' ? 'den' : (s === 'Confirmed' || s === 'Approved' ? 'ok' : '');
+  return `<div class="tile ${cls}" onclick="openRep('${r.id}')"><div class="t-top"><b>${esc(r.site || '-')}</b><span class="t-bags">${bags.toLocaleString()} bags</span></div>
+    <div class="t-sub">Voucher <b>${esc(r.voucher || '-')}</b>${r.coffee_type ? `<span class="ty ${esc(r.coffee_type)}">${esc(r.coffee_type)}</span>` : ''}${r.plate ? '· ' + esc(r.plate) : ''}${r.lot ? `<span class="lotb">Lot ${esc(r.lot)}</span>` : ''}</div>
+    ${s === 'Denied' ? `<div class="why">✖ Denied${r.deny_reason ? ': ' + esc(r.deny_reason) : ''} · tap to fix &amp; resend</div>` : ''}</div>`;
+}
+function render() {
+  const q = norm($('q').value);
+  const hit = r => !q || [r.voucher, r.site, r.coffee_type, r.grade, r.plate, r.driver, r.plomp, r.lot].some(v => norm(v).includes(q));
+  const ex = list.filter(r => (st(r) === 'Pending' || st(r) === 'Denied') && hit(r)).sort((a, b) => (st(a) === 'Denied' ? -1 : 0) - (st(b) === 'Denied' ? -1 : 0));
+  const ap = list.filter(r => (st(r) === 'Approved' || st(r) === 'Confirmed') && hit(r));
+  $('cE').textContent = ex.length; $('cA').textContent = ap.length; homeCount('hSaCnt', ex.length);
+  const hE = ex.map(tile).join('') || '<div class="empty">Nothing waiting for examination.</div>';
+  const hA = ap.map(tile).join('') || '<div class="empty">No approved arrivals yet.</div>';
+  if (hE !== lastE) { $('lE').innerHTML = hE; lastE = hE; }
+  if (hA !== lastA) { $('lA').innerHTML = hA; lastA = hA; }
+}
+let lastE = '', lastA = '';
+
+/* ── clean report ── */
+function openRep(id) {
+  const r = list.find(x => x.id === id); if (!r) return;
+  const s = st(r), bags = (+r.bags || 0) + (+r.additional_bags || 0);
+  const fd = d => d ? new Date(d).toLocaleDateString() : '-';
+  const tr = (() => { if (!r.date_loaded || !r.date_arrived) return '-'; const d = Math.round((new Date(r.date_arrived) - new Date(r.date_loaded)) / 86400000); return d < 0 ? 'Error' : d + ' days'; })();
+  const sec = (t, pairs) => `<div class="rs"><div class="rs-t">${t}</div><div class="rs-g">${pairs.map(([l, v]) => `<div class="rs-i"><small>${l}</small><b>${esc(v === undefined || v === null || v === '' ? '-' : v)}</b></div>`).join('')}</div></div>`;
+  const pill = s === 'Pending' ? '<span class="pill p-w">Waiting for examination</span>' : s === 'Denied' ? '<span class="pill p-d">Denied</span>' : '<span class="pill p-c">Approved</span>';
+  $('repBox').innerHTML = `<div class="rep-h"><div><h2>${esc(r.site || '-')} · ${esc(r.voucher || '-')}</h2><p>Sent ${esc(String(r.created || '').slice(0, 16))} &nbsp; ${pill}</p></div><button class="rep-x" onclick="closeRep()">×</button></div>
+  <div class="rep-b">
+    ${s === 'Denied' ? `<div class="edit-b" style="background:rgba(196,87,74,.12);border-color:var(--red)">✖ Denied${r.deny_reason ? ': ' + esc(r.deny_reason) : ''}</div>` : ''}
+    <div class="rep-sum"><div><small>Bags</small><b>${bags.toLocaleString()}</b></div><div><small>KG arrival</small><b>${n2(r.kg_arrival)}</b></div><div><small>Lot number</small><b>${esc(r.lot || '-')}</b></div></div>
+    ${sec('Core Info', [['Plate', r.plate], ['Voucher', r.voucher], ['Site', r.site], ['Date loaded', fd(r.date_loaded)], ['Date arrived', fd(r.date_arrived)], ['Transit', tr]])}
+    ${sec('Coffee Details', [['Type', r.coffee_type], ['Grade', r.grade], ['Lot', r.lot], ['CUP %', r.cup_result], ['Plomp', r.plomp], ['Bags', (+r.bags || 0).toLocaleString() + ((+r.additional_bags || 0) ? ' + ' + r.additional_bags + ' add.' : '')], ['KG source (Feresula)', n2(r.kg_source)], ['KG arrival', n2(r.kg_arrival)]])}
+    ${sec('Quality Control', [['Moisture %', r.moisture], ['Smell', r.smell], ['Foreign matter', r.foreign_matter]])}
+    ${sec('Logistics', [['Driver', r.driver], ['Car', r.car_type], ['Payment (quintal)', r.car_type === 'Rental' ? r.payment : '-']])}
+  </div>
+  <div class="rep-f">${s === 'Denied' ? `<button class="btn or" onclick="edit('${r.id}')">Fix &amp; resend</button>` : ''}${s === 'Pending' || s === 'Denied' ? `<button class="btn red" onclick="del('${r.id}')">Delete</button>` : ''}<button class="btn gh" onclick="closeRep()">Close</button></div>`;
+  $('ov').classList.remove('hidden');
+}
+function closeRep() { $('ov').classList.add('hidden'); }
+async function del(id) { if (!confirm('Delete this examination request?')) return; try { await pb.collection(COL).delete(id); if (editId === id) resetForm(); closeRep(); await load(); } catch (e) { toast('Delete failed', 'err'); } }
+
+/* ── inventory (same numbers as the Office arrival table) ── */
+const facOpen = f => !!f && (f.fac_status === 'Returned' || f.fac_status === 'Resumed');
+const isLimut = a => a.source === 'Limut' || a.site === 'Limut';
+const limutOrder = a => a.order_number || String(a.voucher || '').replace(/^LIMUT-/, '');
+function calcInv() {
+  const facBy = {}; facs.forEach(f => { if (f.order_number && !facOpen(f) && !facBy[f.order_number]) facBy[f.order_number] = f; });
+  const rowsBy = {}; reqs.forEach(r => { const k = r.order_number || ('__' + r.id); (rowsBy[k] = rowsBy[k] || []).push(r); });
+  const byLot = {}, add = (lot, kg, bags) => { const o = byLot[lot] || (byLot[lot] = { kg: 0, bags: 0 }); o.kg += kg; o.bags += bags; };
+  Object.values(rowsBy).forEach(rows => {
+    const fac = rows[0].order_number ? facBy[rows[0].order_number] : null; if (!fac) return;   // not processed yet → nothing deducted
+    const totKg = rows.reduce((t, r) => t + (r.req_weight || 0), 0), totBags = rows.reduce((t, r) => t + (r.req_bags || 0), 0);
+    const facKg = fac.actual_weight_export || 0, facBags = fac.actual_export_bags || 0;
+    let usedKg = 0, usedBags = 0;
+    rows.forEach((r, i) => {
+      let kg, bags;
+      if (i === rows.length - 1) { kg = facKg - usedKg; bags = facBags - usedBags; }
+      else { kg = Math.round(facKg * (totKg > 0 ? (r.req_weight || 0) / totKg : 1 / rows.length) * 100) / 100; bags = Math.round(facBags * (totBags > 0 ? (r.req_bags || 0) / totBags : 1 / rows.length)); }
+      usedKg += kg; usedBags += bags; add(r.lot, kg, bags);
+    });
+  });
+  inv = arrivals.map(a => {
+    const initKg = a.kg_arrival || 0, initBags = (a.bags || 0) + (a.additional_bags || 0), p = byLot[a.lot];
+    const procKg = p ? Math.round(p.kg * 100) / 100 : 0, procBags = p ? p.bags : 0;
+    return { ...a, initial_kg: initKg, initial_bags: initBags, processed_kg: procKg, processed_bags: procBags, existing_kg: initKg - procKg, existing_bags: initBags - procBags, year: new Date(a.date_arrived).getFullYear() || '-' };
+  });
+}
+const invOf = t => inv.filter(a => norm(a.coffee_type) === norm(t));
+function renderInv() {
+  $('lInv').innerHTML = ['Natural', 'Washed'].map(t => {
+    const bags = invOf(t).reduce((x, a) => x + (+a.existing_bags || 0), 0);
+    return `<div class="inv-item ${t}" onclick="openInv('${t}')"><span class="ty ${t}">${t}</span><span><b>${bags.toLocaleString()} <small>bags</small></b><i data-lucide="chevron-right" class="go"></i></span></div>`;
+  }).join('');
+  lucide.createIcons();
+  if (!$('invOv').classList.contains('hidden')) renderInvTable();
+}
+let invType = 'Natural', invDetail = false;
+function openInv(t) {
+  invType = t; invDetail = false;
+  $('invBox').innerHTML = `<div class="rep-h"><div><h2>${esc(t)} · Inventory</h2><p id="invSub"></p></div><button class="rep-x" onclick="closeInv()">×</button></div>
+    <div class="rep-b"><div class="rep-sum" id="invSum"></div>
+      <div class="inv-tools"><div class="search"><i data-lucide="search"></i><input id="invQ" placeholder="Search lot, voucher, site, plate…" oninput="renderInvTable()"></div>
+        <button class="btn gh" id="invTog" onclick="toggleInvDetail()"><i data-lucide="layout-list"></i><span>View Full Details</span></button></div>
+      <div class="inv-wrap"><table class="itb"><thead id="invHead"></thead><tbody id="invBody"></tbody><tfoot id="invFoot"></tfoot></table></div></div>`;
+  lucide.createIcons(); $('invOv').classList.remove('hidden'); renderInvTable();
+}
+function closeInv() { $('invOv').classList.add('hidden'); }
+function toggleInvDetail() { invDetail = !invDetail; $('invTog').querySelector('span').textContent = invDetail ? 'View Short Report' : 'View Full Details'; renderInvTable(); }
+function renderInvTable() {
+  if (!$('invHead')) return;
+  const q = norm($('invQ').value), fd = d => d ? new Date(d).toLocaleDateString() : '', tr = (a, b) => { if (!a || !b) return '-'; const d = Math.round((new Date(b) - new Date(a)) / 86400000); return d < 0 ? 'Error' : d + ' days'; };
+  const all = invOf(invType);
+  const cols = invDetail
+    ? [['Type', a => a.coffee_type], ['Voucher', a => a.voucher], ['Date L', a => fd(a.date_loaded)], ['Date A', a => fd(a.date_arrived)], ['Transit', a => tr(a.date_loaded, a.date_arrived)], ['Lot', a => a.lot], ['Grade', a => a.grade], ['Site', a => a.site], ['CUP %', a => (a.cup_result || 0) + '%'], ['Bag', a => a.bags || 0, 1], ['Add Bag', a => a.additional_bags || 0, 1], ['KG Src', a => n2(a.kg_source), 1], ['KG Arr', a => n2(a.initial_kg), 1], ['Driver', a => a.driver], ['Plate', a => a.plate], ['Car', a => a.car_type], ['Pay', a => n2(a.payment), 1]]
+    : [['Type', a => a.coffee_type], ['Lot Number', a => a.lot], ['Year', a => a.year], ['Init KG', a => n2(a.initial_kg), 1], ['Processed', a => n2(a.processed_kg), 1, 'proc'], ['Exist KG', a => n2(a.existing_kg), 1, 'exist'], ['Init Bag', a => a.initial_bags.toLocaleString(), 1], ['Exist Bag', a => a.existing_bags.toLocaleString(), 1, 'exist']];
+  const rows = all.filter(a => !q || cols.some(c => norm(c[1](a)).includes(q)) || (isLimut(a) && ('limut ' + norm(limutOrder(a))).includes(q)));
+  const sum = k => rows.reduce((x, a) => x + (+a[k] || 0), 0);
+  $('invSub').textContent = `${rows.length} of ${all.length} lots`;
+  $('invSum').innerHTML = `<div><small>Current bags</small><b>${sum('existing_bags').toLocaleString()}</b></div><div><small>Current KG</small><b>${n2(sum('existing_kg'))}</b></div><div><small>Lots</small><b>${rows.length.toLocaleString()}</b></div>`;
+  $('invHead').innerHTML = '<tr>' + cols.map(c => `<th class="${c[2] ? 'num' : ''}">${c[0]}</th>`).join('') + '</tr>';
+  $('invBody').innerHTML = rows.length ? rows.map(a => '<tr>' + cols.map((c, i) => { const v = c[1](a); return `<td class="${c[2] ? 'num' : ''} ${c[3] || ''}">${i === 0 ? `<b>${esc(v)}</b>${isLimut(a) ? `<span class="limtag">Limut${limutOrder(a) ? ' · #' + esc(limutOrder(a)) : ''}</span>` : ''}` : esc(v)}</td>`; }).join('') + '</tr>').join('') : `<tr><td colspan="${cols.length}" class="empty">No records found.</td></tr>`;
+  $('invFoot').innerHTML = invDetail ? '' : `<tr><td colspan="3">Total</td><td class="num">${n2(sum('initial_kg'))}</td><td class="num proc">${n2(sum('processed_kg'))}</td><td class="num exist">${n2(sum('existing_kg'))}</td><td class="num">${sum('initial_bags').toLocaleString()}</td><td class="num exist">${sum('existing_bags').toLocaleString()}</td></tr>`;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeInv(); closeRep(); } });
+
+/* ── plate → finance auto-paste ── */
+const LOCK = ['dLoad', 'site', 'type', 'grade', 'kgSrc'], SOFT = ['cup', 'plomp', 'voucher'];
+function setLock(id, on) { const e = $(id); if (e.tagName === 'SELECT') e.disabled = on; else e.readOnly = on; e.classList.toggle('lock', on); }
+function plateMatch(quiet) {
+  const p = norm($('plate').value), was = finMatchRow, msg = $('pSt');
+  finMatchRow = null; [...LOCK, ...SOFT].forEach(id => setLock(id, false)); $('finBox').classList.add('hidden');
+  const clear = () => { if (!was || quiet) return; ['site', 'type', 'grade', 'cup', 'plomp', 'voucher', 'bags', 'kgSrc'].forEach(id => $(id).value = ''); viewStatus(); };
+  if (!p) { msg.innerHTML = ''; clear(); return; }
+  const rows = finRows.filter(r => norm(r.plate) === p);
+  if (!rows.length) { msg.innerHTML = '<span style="color:var(--orange)">No waiting finance entry for this plate · manual entry</span>'; clear(); return; }
+  const used = list.filter(r => r.id !== editId && norm(r.plate) === p && (st(r) === 'Pending' || st(r) === 'Approved')).length;
+  const rec = rows[used];
+  if (!rec) { msg.innerHTML = `<span style="color:var(--red)">All ${rows.length} finance entr${rows.length > 1 ? 'ies' : 'y'} for this plate were already sent</span>`; clear(); return; }
+  finMatchRow = rec;
+  const set = (id, v) => { if (v !== undefined && v !== null && v !== '') $(id).value = v; };
+  set('dLoad', String(rec.date || '').slice(0, 10)); set('site', rec.site); set('type', rec.coffee_type); set('grade', rec.grade);
+  set('cup', +rec.cup > 0 ? rec.cup : ''); set('plomp', rec.plomp); set('voucher', rec.voucher); set('bags', +rec.bags > 0 ? rec.bags : '');
+  const fer = +rec.feresula || +rec.kg || 0; $('kgSrc').value = fer ? fer.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '';
+  LOCK.forEach(id => setLock(id, true)); if (+rec.cup > 0) setLock('cup', true); if (rec.plomp) setLock('plomp', true); if (rec.voucher) setLock('voucher', true);
+  transit(); viewStatus();
+  msg.innerHTML = `<span style="color:var(--ok)">✓ Finance matched${rows.length > 1 ? ` (entry ${used + 1} of ${rows.length})` : ''} · data pasted</span>`;
+  const fb = $('finBox'), row = (l, v) => `<div><span>${l}</span><b>${esc(v)}</b></div>`;
+  fb.innerHTML = `<div class="fb-t">Finance data</div><div class="fb-g">${row('Broker', rec.broker || '-')}${row('Site', rec.site || '-')}${row('Type', rec.coffee_type || '-')}${row('Grade', rec.grade || '-')}${row('Bags', (+rec.bags || 0).toLocaleString())}${row('Feresula', n2(fer))}${row('Price / Fer.', n2(rec.price))}${row('Total price', n2(rec.total_price))}${row('Advanced', n2(rec.advanced))}${row('Net total', n2(rec.net_total || rec.total_price))}</div>`;
+  fb.classList.remove('hidden');
+}
+
+function edit(id) {
+  const r = list.find(x => x.id === id); if (!r) return;
+  closeRep(); editId = id; finMatchRow = null;
+  [...LOCK, ...SOFT].forEach(k => setLock(k, false)); $('finBox').classList.add('hidden');
+  const v = (k, val) => $(k).value = (val === undefined || val === null) ? '' : val, kgf = x => x ? (+x).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '';
+  v('plate', r.plate); v('voucher', r.voucher); v('dLoad', String(r.date_loaded || '').slice(0, 10)); v('dArr', String(r.date_arrived || '').slice(0, 10)); v('site', r.site); v('type', r.coffee_type); v('grade', r.grade);
+  v('lot', r.lot); v('cup', r.cup_result); v('plomp', r.plomp); v('bags', r.bags); v('addBags', r.additional_bags || ''); v('kgSrc', kgf(r.kg_source)); v('kgArr', kgf(r.kg_arrival));
+  v('moist', r.moisture); v('smell', r.smell || 'Clean'); v('foreign', r.foreign_matter || 'None'); v('driver', r.driver); v('car', r.car_type); v('pay', r.payment || '');
+  $('pSt').innerHTML = ''; payTog(); transit(); moistChk(); viewStatus(); lotChk();
+  $('editB').classList.remove('hidden'); $('editB').innerHTML = '✏️ Editing denied examination <b>' + esc(r.voucher) + '</b>' + (r.deny_reason ? '<br>Reason: ' + esc(r.deny_reason) : '') + '<br>Fix it and press Resend.';
+  $('btnTxt').textContent = 'Resend Examination';
+  document.querySelector('.card-b').scrollTop = 0;
+}
+function resetForm() {
+  editId = null; finMatchRow = null; $('f').reset(); [...LOCK, ...SOFT].forEach(k => setLock(k, false)); init(); payTog();
+  ['vSt', 'mSt', 'lSt', 'pSt'].forEach(i => $(i).innerHTML = ''); $('finBox').classList.add('hidden'); $('btnSend').disabled = false;
+  $('editB').classList.add('hidden'); $('btnTxt').textContent = 'Send Examination';
+}
+
+function transit() {
+  const a = $('dLoad').value, b = $('dArr').value, s = $('tSt');
+  if (!a || !b) { s.innerHTML = ''; return; }
+  const d = (new Date(b) - new Date(a)) / 86400000;
+  s.innerHTML = d < 0 ? '<span style="color:var(--red)">Invalid dates</span>' : `<span style="color:var(--orange)">Transit: ${Math.round(d)} Days</span>`;
+}
+function moistChk() {
+  const v = parseFloat($('moist').value), s = $('mSt'), b = $('btnSend');
+  if (isNaN(v)) { s.innerHTML = ''; b.disabled = false; return; }
+  if (v > 12) { s.innerHTML = '<span style="color:var(--red)">Rejected: &gt; 12%</span>'; b.disabled = true; }
+  else if (v < 11.5) { s.innerHTML = '<span style="color:var(--red)">Warning: &lt; 11.5%</span>'; b.disabled = false; }
+  else { s.innerHTML = '<span style="color:var(--ok)">Fine (11.5–12%)</span>'; b.disabled = false; }
+}
+function payTog() { const r = $('car').value === 'Rental'; $('payG').classList.toggle('hidden', !r); $('pay').required = r; }
+const voucherUsed = v => { v = norm(v); return !!v && (list.some(r => r.id !== editId && norm(r.voucher) === v && st(r) !== 'Denied') || arrivals.some(a => norm(a.voucher) === v)); };
+const lotUsed = l => !!l && (arrivals.some(a => String(a.lot) === l) || list.some(r => r.id !== editId && String(r.lot) === l && st(r) !== 'Denied'));
+function viewStatus() {
+  const v = $('voucher').value, s = $('vSt');
+  if (!v.trim()) { s.innerHTML = ''; return; }
+  s.innerHTML = voucherUsed(v) ? '<span style="color:var(--red)">Voucher already sent / arrived!</span>' : '<span style="color:var(--ok)">Voucher available</span>';
+}
+function lotChk() {
+  const l = $('lot').value, s = $('lSt');
+  if (!l) { s.innerHTML = ''; return; }
+  s.innerHTML = l.length < 4 ? '<span style="color:var(--orange)">Enter 4 digits…</span>' : (lotUsed(l) ? `<span style="color:var(--red)">Lot ${l} already used!</span>` : '<span style="color:var(--ok)">Lot available</span>');
+}
+$('voucher').addEventListener('input', viewStatus);
+document.querySelectorAll('.kg').forEach(i => i.addEventListener('input', function () { let v = this.value.replace(/[^0-9.]/g, ''); if (v) { const p = v.split('.'); p[0] = parseInt(p[0], 10).toLocaleString('en-US'); this.value = p.join('.'); } else this.value = ''; }));
+
+async function send(e) {
+  e.preventDefault();
+  const m = parseFloat($('moist').value) || 0;
+  if (m > 12) { toast('Moisture exceeds the 12% limit.', 'err'); return; }
+  const v = $('voucher').value.trim(), lot = $('lot').value;
+  if (voucherUsed(v)) { toast('Voucher already used.', 'err'); return; }
+  if (lot.length !== 4) { toast('Lot number must be exactly 4 digits.', 'err'); return; }
+  if (lotUsed(lot)) { toast('Lot ' + lot + ' is already used.', 'err'); return; }
+  const kg = id => parseFloat($(id).value.replace(/,/g, '')) || 0;
+  const data = { voucher: v, date_loaded: $('dLoad').value, date_arrived: $('dArr').value, site: $('site').value.trim(), coffee_type: $('type').value, grade: $('grade').value, lot,
+    cup_result: parseFloat($('cup').value) || 0, plomp: $('plomp').value.trim(), moisture: m, smell: $('smell').value, foreign_matter: $('foreign').value,
+    bags: parseInt($('bags').value) || 0, additional_bags: parseInt($('addBags').value) || 0, kg_source: kg('kgSrc'), kg_arrival: kg('kgArr'),
+    driver: $('driver').value.trim(), plate: $('plate').value.trim(), car_type: $('car').value, payment: parseFloat($('pay').value) || 0, status: 'Pending', deny_reason: '' };
+  try {
+    const rec = editId ? await pb.collection(COL).update(editId, data) : await pb.collection(COL).create(data);
+    if (rec && !('lot' in rec) && await fixSchema()) await pb.collection(COL).update(rec.id, data);
+    const was = !!editId; resetForm();
+    toast(was ? 'Resent to examination ✓' : 'Sent to examination ✓'); await load();
+  } catch (err) {
+    if (err && err.status === 404 && confirm('The "arr_exam" collection does not exist yet.\nCreate it now? (asks for your admin login)')) await setup();
+    else { toast('Could not send. Check server connection.', 'err'); console.error(err); }
+  }
+}
+function init() { const t = new Date().toISOString().split('T')[0]; $('dLoad').value = t; $('dArr').value = t; transit(); }
+
+/* highlight empty required fields */
+function markEmpty() {
+  document.querySelectorAll('#f .in').forEach(el => {
+    const need = el.required && !el.disabled && !el.readOnly && el.offsetParent !== null && !String(el.value).trim();
+    el.classList.toggle('need', need);
+  });
+}
+$('f').addEventListener('input', markEmpty); $('f').addEventListener('change', markEmpty);
+setInterval(() => { if (!document.hidden && currentView === 'arrival') markEmpty(); }, 1000); markEmpty();
+init(); lucide.createIcons();
+if (!EMBED) { check(); setInterval(() => { if (!document.hidden && $('dot').classList.contains('on')) load(); }, 15000); }   // inside Office only Processing runs
+
+</script>
+    <script>
+    /* ═══ PROCESSING FACTORY (own scope) ═══ */
+    (() => {
+
+        lucide.createIcons();
+        let pbServerUrl = "http://127.0.0.1:8090";
+        if(window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') pbServerUrl = `http://${window.location.hostname}:8090`;
+        const pb = new PocketBase(pbServerUrl); 
+        let factoryData = [], facRaw = [];
+        let statusFilter = 'all';
+
+        // Bulletproof reject calculation: directly sum the numeric fields if they exist in the record.
+        const REJECT_FIELDS = ['pre_cleaner', 'destoner', 'grader', 'gravity', 'color_sorter', 'nifas', 'tiregi_elevator', 'kacha', 'diqa'];
+        const rejectTotalOf = f => {
+            if (!f) return 0;
+            return REJECT_FIELDS.reduce((t, k) => t + (Number(f[k]) || 0), 0);
+        };
+        
+        const fmt = n => (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+        const pctText = x => (x * 100).toLocaleString(undefined, { maximumFractionDigits: 2 }) + '%';
+
+        function showToast(msg) {
+            const t = document.getElementById('liveToast');
+            t.innerText = msg; t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3500);
+        }
+
+        async function checkServerStatus() {
+            const txt = document.getElementById('serverText');
+            const pulse = document.getElementById('serverPulse');
+            try {
+                const res = await fetch(pbServerUrl + "/api/health", { cache: "no-store" });
+                if(res.ok) {
+                    txt.innerText = "Server Online"; pulse.className = "pulse-dot online";
+                    await loadFactoryData();
+                } else throw new Error();
+            } catch(e) { txt.innerText = "Offline"; pulse.className = "pulse-dot offline"; }
+        }
+
+        async function init() {
+            await checkServerStatus();
+            try {
+                pb.collection('inv_requests').subscribe('*', async function (e) {
+                    if (e.action === 'create' && e.record.order_number) showToast('New Order Received!');
+                    await loadFactoryData();
+                });
+                pb.collection('fac_processing').subscribe('*', () => loadFactoryData());
+            } catch(e) {}
+            setInterval(checkServerStatus, 30000); 
+        }
+        window.addEventListener('DOMContentLoaded', init);
+
+        // Auto-scroll on Enter Key Interceptor
+        document.getElementById('factoryForm').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
+                e.preventDefault(); 
+                const inputs = Array.from(this.querySelectorAll('.input-glass:not([readonly]):not([disabled])'))
+                                    .filter(el => el.offsetParent !== null);
+                
+                const index = inputs.indexOf(e.target);
+                if (index > -1 && index < inputs.length - 1) {
+                    inputs[index + 1].focus();
+                    inputs[index + 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else if (index === inputs.length - 1) {
+                    document.getElementById('submitBtn').focus();
+                }
+            }
+        });
+
+        function formatNumberInput(input) {
+            let val = input.value.replace(/,/g, '').replace(/[^0-9.]/g, '');
+            let parts = val.split('.');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+            input.value = parts.join('.');
+        }
+
+        function parseNum(val) {
+            if (val === null || val === undefined || val === '') return 0;
+            return parseFloat(String(val).replace(/,/g, '')) || 0;
+        }
+
+        // ── SEARCH HELPERS ──
+        function escHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+        function highlightText(text, term) {
+            if (text === null || text === undefined || text === '') return '<span class="muted">-</span>';
+            const str = String(text);
+            const t = (term || '').trim();
+            if (!t) return escHtml(str);
+            const re = new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+            let out = '', last = 0, m;
+            while ((m = re.exec(str)) !== null) {
+                if (!m[0]) { re.lastIndex++; continue; }
+                out += escHtml(str.slice(last, m.index)) + '<span class="highlight">' + escHtml(m[0]) + '</span>';
+                last = m.index + m[0].length;
+            }
+            if (last > 0) return out + escHtml(str.slice(last));
+            const tn = t.replace(/,/g, '');
+            if (/^[\d.]+$/.test(tn) && str.replace(/,/g, '').includes(tn)) return `<span class="highlight">${escHtml(str)}</span>`;
+            return escHtml(str);
+        }
+
+        function rowMatches(values, term) {
+            const t = (term || '').toLowerCase().trim();
+            if (!t) return true;
+            const tn = t.replace(/,/g, ''), numeric = /^[\d.]+$/.test(tn);
+            return values.some(v => { const x = String(v ?? '').toLowerCase(); return x.includes(t) || (numeric && x.replace(/,/g, '').includes(tn)); });
+        }
+
+        function clearSearchBox() { document.getElementById('globalSearch').value = ''; renderTable(); document.getElementById('globalSearch').focus(); }
+
+        // ── FORM CALCULATIONS ──
+        function calcLosses() {
+            const officeKg = parseNum(document.getElementById('facProcWt').value);
+            const factoryKg = parseNum(document.getElementById('facExportWt').value);
+            const kgDiff = factoryKg - officeKg;
+            const kgBadge = document.getElementById('kgLossBadge');
+            kgBadge.innerText = `${kgDiff >= 0 ? '+' : ''}${kgDiff.toLocaleString()} KG`;
+            kgBadge.className = `field-diff-badge ${kgDiff >= 0 ? 'diff-pos' : 'diff-neg'}`;
+
+            const reqBags = parseNum(document.getElementById('facReqBags').value);
+            const factoryBags = parseNum(document.getElementById('facExpBags').value);
+            const bagDiff = factoryBags - reqBags;
+            const bagBadge = document.getElementById('bagLossBadge');
+            bagBadge.innerText = `${bagDiff >= 0 ? '+' : ''}${bagDiff.toLocaleString()} Bags`;
+            bagBadge.className = `field-diff-badge ${bagDiff >= 0 ? 'diff-pos' : 'diff-neg'}`;
+        }
+
+        function calcFinalDiff() {
+            const orderKg = currentExpectedKg;
+            const finalKg = parseNum(document.getElementById('facFinalKg').value);
+            const diff = finalKg - orderKg;
+            const badge = document.getElementById('finalDiffBadge');
+            badge.innerText = `Expected ${orderKg.toLocaleString()} KG · ${diff >= 0 ? '+' : ''}${diff.toLocaleString()} KG`;
+            badge.className = `field-diff-badge ${diff >= 0 ? 'diff-pos' : 'diff-neg'}`;
+        }
+
+        function syncFinalBagKg() {
+            const expBagKg = document.getElementById('facExpBagKg');
+            const finalBagKg = document.getElementById('facFinalBagKg');
+            if(expBagKg && finalBagKg) finalBagKg.value = expBagKg.value;
+        }
+
+        window.deleteCurrentFac = async function() {
+            const btn = document.getElementById('btnDeleteFac');
+            if(btn && btn.dataset.id && confirm('Delete this processed record completely?')) {
+                await pb.collection('fac_processing').delete(btn.dataset.id);
+                closeFactoryModal();
+                await loadFactoryData();
+            }
+        };
+
+        function calcTotalReject() {
+    const fields = ['m_pre', 'm_des', 'm_gra', 'm_grv', 'm_col', 'm_nif', 'm_tir', 'm_kac', 'm_diq'];
+    let sum = 0;
+            // Always calculate sum if there are numbers inputted during drafting
+            fields.forEach(id => { sum += parseNum(document.getElementById(id).value); });
+            document.getElementById('totalRejectSum').innerText = sum.toLocaleString();
+            
+            const note = document.getElementById('rejectNote');
+            const editing = !document.getElementById('formFooter').classList.contains('hidden');
+            if (editing) {
+                note.innerText = sum > 0 ? 'Not saved yet' : 'Drafting';
+            }
+            return sum;
+        }
+
+        let currentOrderBag = 0, currentExpectedKg = 0, currentBagKg = 60;
+        // order history log (silently skipped if the log collection is not enabled yet; enable it from the Request page)
+        async function logOrder(order, event, detail, extra) {
+            if (!order) return;
+            try { await pb.collection('inv_order_log').create({ order_number: order, event, detail: detail || '', lot: '', bags: (extra && extra.bags) || 0, kg: (extra && extra.kg) || 0 }); }
+            catch (e) { console.warn('order log skipped', e && e.status); }
+        }
+        const FAC_FIELDS = [['under_export', 'text'], ['fac_status', 'text'], ['limut_lot', 'text']];
+        async function upgradeCollection(name, fields) {
+            const email = prompt('PocketBase admin / superuser email:'); if (!email) throw new Error('Cancelled');
+            const pass = prompt('PocketBase admin password (not stored):'); if (!pass) throw new Error('Cancelled');
+            try {
+                try { await pb.collection('_superusers').authWithPassword(email, pass); }
+                catch (e) { if (pb.admins) await pb.admins.authWithPassword(email, pass); else throw e; }
+                const col = await pb.collections.getOne(name);
+                if ('fields' in col) {
+                    const have = new Set(col.fields.map(f => f.name));
+                    fields.forEach(([n, t]) => { if (!have.has(n)) col.fields.push({ name: n, type: t }); });
+                    await pb.collections.update(col.id, { fields: col.fields });
+                } else {
+                    const have = new Set((col.schema || []).map(f => f.name));
+                    fields.forEach(([n, t]) => { if (!have.has(n)) col.schema.push({ name: n, type: t, required: false, options: {} }); });
+                    await pb.collections.update(col.id, { schema: col.schema });
+                }
+            } finally { pb.authStore.clear(); }
+        }
+
+        // Limut = final processed bag − order bag (auto)
+        // Defect = final bags under order bags, OR actual / ordered % under the minimum (Natural 88%, Washed 70%), OR no output
+        function evalDefect(f, orderBag) {
+            const type = f.coffee_type || '', min = type === 'Natural' ? 0.88 : (type === 'Washed' ? 0.70 : 0);
+            const factoryKg = parseNum(f.actual_weight_export), finalKg = parseNum(f.final_processed_kg), finalBag = parseNum(f.final_processed_bag), rej = rejectTotalOf(f);
+            const orderedPct = factoryKg > 0 ? (finalKg + rej) / factoryKg : 0, actualPct = factoryKg > 0 ? finalKg / factoryKg : 0;
+            const short = orderBag > 0 && finalBag < orderBag;
+            const orderedLow = min > 0 && factoryKg > 0 && orderedPct < min, actualLow = min > 0 && factoryKg > 0 && actualPct < min;
+            const noOutput = finalKg <= 0, why = [];
+            if (short) why.push(`Final bags (${fmt(finalBag)}) are under the order bag amount (${fmt(orderBag)}).`);
+            if (actualLow) why.push(`Actual % is ${pctText(actualPct)}, below the ${type} minimum of ${min * 100}%.`);
+            if (orderedLow) why.push(`Ordered % is ${pctText(orderedPct)}, below the ${type} minimum of ${min * 100}%.`);
+            if (noOutput) why.push('No good coffee (0 KG) came out at the end.');
+            return { type, min, orderedPct, actualPct, short, orderedLow, actualLow, noOutput, why, defect: short || orderedLow || actualLow || noOutput };
+        }
+
+        function calcLimut(skipAuto) {
+            const fbEl = document.getElementById('facFinalBag'), fb = parseNum(fbEl.value), ob = currentOrderBag || 0;
+            const lim = ob > 0 ? fb - ob : 0;
+            document.getElementById('facLimut').value = fbEl.value ? String(lim) : '';
+            const b = document.getElementById('limutBadge');
+            b.innerText = `${lim > 0 ? '+' : ''}${lim.toLocaleString()} Bags vs order (${ob.toLocaleString()})`;
+            b.className = 'field-diff-badge ' + (lim >= 0 ? 'diff-pos' : 'diff-neg');
+            const u = document.getElementById('facUnder');
+            if (!skipAuto && fbEl.value && !u.dataset.touched && ob > 0) { u.value = lim < 0 ? 'Yes' : 'No'; toggleUnder(); clearPulse(u); }
+        }
+        function toggleUnder() {
+            const yes = document.getElementById('facUnder').value === 'Yes';
+            document.getElementById('underNoteGroup').classList.toggle('hidden', !yes);
+            document.getElementById('facUnderNote').required = yes;
+            document.getElementById('submitBtn').textContent = yes ? 'Save & Send back to Request' : 'Save Processing';
+        }
+
+        function handleRejectChange(selectEl) {
+            clearPulse(selectEl);
+            toggleStages(selectEl.value);
+            const rVal = String(selectEl.value).toLowerCase();
+            if (rVal === 'yes' || rVal === 'true') {
+                document.getElementById('m_bag').value = document.getElementById('facFinalBag').value;
+                
+                setTimeout(() => {
+                    const cont = document.getElementById('stagesContainer');
+                    const firstUnfilled = cont.querySelector('input:not([value]), input[value=""]');
+                    if (firstUnfilled) {
+                        firstUnfilled.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    } else {
+                        cont.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                }, 150);
+                
+            } else {
+                ['m_bag', 'm_pre', 'm_des', 'm_gra', 'm_grv', 'm_col', 'm_nif', 'm_tir', 'm_kac', 'm_diq'].forEach(id => document.getElementById(id).value = '');
+            }
+            calcTotalReject();
+        }
+
+        function handleFinalBagsInput(inputEl) {
+            document.getElementById('m_bag').value = inputEl.value;
+            calcTotalReject();
+        }
+
+        function createReportItem(label, valueHtml, plainText) {
+            const id = 'exp_' + Math.random().toString(36).substr(2, 9);
+            return `
+                <div>
+                    <div class="report-item" onclick="document.getElementById('${id}').classList.toggle('hidden')">
+                        <span>${label}</span> ${valueHtml}
+                    </div>
+                    <div id="${id}" class="ri-exp hidden">
+                        <i class="ri-tip">i</i>
+                        <span><strong>In simple words:</strong> ${plainText}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function setFormVal(elId, val) {
+            const el = document.getElementById(elId);
+            if(el) el.value = (val !== null && val !== undefined && val !== '') ? Number(val).toLocaleString() : '';
+        }
+
+        async function openReqDetail(orderNumber) {
+            openFactoryModal();
+            try {
+                const reqs = await pb.collection('inv_requests').getFullList({ filter: `order_number="${orderNumber}"`, requestKey: null });
+                const facs = await pb.collection('fac_processing').getFullList({ filter: `order_number="${orderNumber}"`, requestKey: null });
+                
+                if (reqs.length > 0) {
+                    let totalProcWt = 0, totalBag = 0, cert = reqs[0].certificate, orderBagVal = reqs[0].order_weight || 0;
+                    reqs.forEach(r => { totalProcWt += (r.req_weight || 0); totalBag += (r.req_bags || 0); });
+                    
+                    document.getElementById('facOrder').value = orderNumber;
+                    document.getElementById('modalOrderChip').innerText = `Order #${orderNumber}`;
+                    document.getElementById('facDate').value = reqs[0].created.split(' ')[0];
+                    document.getElementById('facCert').value = cert;
+                    document.getElementById('facProcWt').value = totalProcWt.toLocaleString();
+                    document.getElementById('facReqBags').value = totalBag.toLocaleString();
+                    document.getElementById('floatWtValue').innerText = orderBagVal.toLocaleString();
+                    currentOrderBag = orderBagVal;
+                    currentBagKg = reqs[0].bag_kg > 0 ? reqs[0].bag_kg : 60;
+                    currentExpectedKg = Math.round(totalBag * currentBagKg * 100) / 100;
+                    if (document.getElementById('facReqBagKg')) document.getElementById('facReqBagKg').value = currentBagKg;
+                    if (document.getElementById('facExpBagKg')) document.getElementById('facExpBagKg').value = currentBagKg;
+                    if (document.getElementById('facFinalBagKg')) document.getElementById('facFinalBagKg').value = currentBagKg;
+
+                    if (facs.length > 0) {
+                        const f = facs[0];
+                        setFormVal('facExportWt', f.actual_weight_export);
+                        setFormVal('facExpBags', f.actual_export_bags);
+                        setFormVal('facLimut', f.limut);
+
+                        const facBags = parseNum(f.actual_export_bags);
+                        const facKg = parseNum(f.actual_weight_export);
+                        const loadedFacBagKg = facBags > 0 ? (facKg / facBags) : 0;
+                        const expBagKgEl = document.getElementById('facExpBagKg');
+                        if (expBagKgEl) {
+                            expBagKgEl.value = loadedFacBagKg > 0 ? Number(loadedFacBagKg).toLocaleString(undefined, { maximumFractionDigits: 4 }) : currentBagKg;
+                        }
+
+                        const fBag = parseNum(f.final_processed_bag);
+                        const fKg = parseNum(f.final_processed_kg);
+                        const loadedFinalBagKg = fBag > 0 ? (fKg / fBag) : 0;
+                        const finalBagKgEl = document.getElementById('facFinalBagKg');
+                        if (finalBagKgEl) {
+                            finalBagKgEl.value = loadedFinalBagKg > 0 ? Number(loadedFinalBagKg).toLocaleString(undefined, { maximumFractionDigits: 4 }) : currentBagKg;
+                        }
+                        
+                        const delBtn = document.getElementById('btnDeleteFac');
+                        if (delBtn) {
+                            delBtn.classList.remove('hidden');
+                            delBtn.dataset.id = f.id;
+                        }
+                        document.getElementById('facUnder').value = f.under_export || '';
+                        document.getElementById('facUnderNote').value = f.under_weight_reason || '';
+                        document.getElementById('facType').value = f.coffee_type || '';
+                        setFormVal('facFinalBag', f.final_processed_bag);
+                        setFormVal('facFinalKg', f.final_processed_kg);
+                        
+                        // We removed the old "Has Rejects" checks here!
+                        
+                        setFormVal('m_bag', f.bag_mark);
+                        setFormVal('m_pre', f.pre_cleaner);
+                        setFormVal('m_des', f.destoner);
+                        setFormVal('m_gra', f.grader);
+                        setFormVal('m_grv', f.gravity);
+                        setFormVal('m_col', f.color_sorter);
+                        setFormVal('m_nif', f.nifas);
+                        setFormVal('m_tir', f.tiregi_elevator);
+                        setFormVal('m_kac', f.kacha);
+                        setFormVal('m_diq', f.diqa);
+
+                        const totalRej = rejectTotalOf(f);
+                        document.getElementById('totalRejectSum').innerText = totalRej.toLocaleString();
+                        document.getElementById('rejectNote').innerText = 'Saved Record';
+
+                        const stt = f.fac_status || '';
+                        if (stt === 'Returned' || stt === 'Resumed') {
+                            document.getElementById('advancedReportSection').classList.add('hidden');
+                            document.getElementById('formInputsContainer').classList.remove('hidden');
+                            setExecutionFormLocked(stt === 'Returned');
+                            calcLosses(); calcFinalDiff(); calcLimut(true); toggleUnder();
+                            const bn = document.getElementById('returnBanner'), note = escHtml(f.under_weight_reason || '');
+                            bn.classList.remove('hidden');
+                            bn.innerHTML = stt === 'Returned'
+                                ? `<strong>Sent back to Request</strong> — waiting for the Request team to add bags for the lot.<br><em>${note}</em>`
+                                : `<strong>Back from Request</strong> — requested bags are now ${fmt(totalBag)}. Continue where you left off, then save.<br><em>Your earlier note: ${note}</em>`;
+                            document.getElementById('modalTitleText').innerText = stt === 'Returned' ? 'Returned to Request' : 'Continue Processing';
+                            document.getElementById('formFooter').classList.toggle('hidden', stt === 'Returned');
+                            return;
+                        }
+
+                        const officeKg = totalProcWt;
+                        const factoryKg = parseNum(f.actual_weight_export);
+                        const kgDiff = factoryKg - officeKg;
+
+                        const reqBagsVal = totalBag;
+                        const factoryBagsVal = parseNum(f.actual_export_bags);
+                        const bagDiff = factoryBagsVal - reqBagsVal;
+
+                        const officeBag = orderBagVal;
+                        const finalProcessedBag = parseNum(f.final_processed_bag);
+                        const finalProcessedKg = parseNum(f.final_processed_kg);
+                        const expectedKg = currentExpectedKg, finalDiff = finalProcessedKg - expectedKg;
+                        const limutVal = parseNum(f.limut);
+
+                        const totalExpectedOutput = finalProcessedKg + totalRej;
+                        const orderedPct = factoryKg > 0 ? (totalExpectedOutput / factoryKg) : 0;
+                        const actualPct = factoryKg > 0 ? (finalProcessedKg / factoryKg) : 0;
+                        const rejectPct = officeKg > 0 ? (totalRej / officeKg) : 0;
+                        const netDiffPct = actualPct - rejectPct;
+
+                        const ev = evalDefect(f, officeBag);
+                        const isPassed = !ev.defect;
+                        const statusExplanation = ev.defect ? ev.why.join(' ')
+                            : (limutVal > 0 ? `Good result. ${fmt(finalProcessedBag)} bags came out against an order of ${fmt(officeBag)}, so ${fmt(limutVal)} extra bags are Limut (announced on Arrival to get a new lot).` : `Good result. The final bags match the order and the yield is above the ${ev.type || 'coffee'} minimum.`);
+
+                        document.getElementById('reportStatusBadge').innerHTML = isPassed ? `<span class="text-green">✔ Good Result</span>` : `<span class="text-red">✘ Defect</span>`;
+                        document.getElementById('statusExplanationBox').innerHTML = `<strong>Why:</strong> ${statusExplanation}`;
+                        
+                        const moreLess = (d, unit) => d === 0 ? `exactly what was asked for` : `${fmt(Math.abs(d))} ${unit} ${d > 0 ? 'more' : 'less'} than what was asked for`;
+
+                        // Smart Color Logic
+                        const baseColor = isPassed ? 'text-green' : '';
+                        const diffFmt = (d) => d > 0 ? `<span class="text-red">(+${d.toLocaleString()})</span>` : (d < 0 ? `<span style="color: var(--accent-brown);">(${d.toLocaleString()})</span>` : '');
+
+                        const diffHtml = (label, diff) => `
+                            <div style="text-align: center; margin-bottom: 0.8rem; background: rgba(255,255,255,0.6); padding: 0.5rem; border-radius: 12px; border: 1px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.03);">
+                                <div style="font-size: 0.65rem; text-transform: uppercase; font-weight: 800; color: var(--accent-brown); margin-bottom: 0.2rem;">${label} Diff</div>
+                                <div class="field-diff-badge ${diff >= 0 ? 'diff-pos' : 'diff-neg'}" style="margin: 0; font-size: 0.85rem;">${diff >= 0 ? '+' : ''}${diff.toLocaleString()}</div>
+                            </div>
+                        `;
+
+                        const row = (label, valueHtml, tip) => createReportItem(label, valueHtml, tip);
+                        const dTag = (d, unit) => d === 0 ? `<span class="rp-diff ok">exact</span>` : `<span class="rp-diff ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d.toLocaleString()} ${unit}</span>`;
+                        const kgOK = !ev.noOutput;
+                        const pair = (a, b) => `<div class="rp-pair"><div class="c-off">${a}</div><div class="c-fac">${b}</div></div>`;
+                        const avgKgBag = finalProcessedBag > 0 ? finalProcessedKg / finalProcessedBag : 0;
+
+                        let html = `
+                        <div class="rp-type"><span class="rp-type-lbl">Coffee Type</span>${f.coffee_type ? `<span class="tpill ${/^Natural/.test(f.coffee_type) ? 'nat' : 'was'}">${escHtml(f.coffee_type)}</span>` : '<strong>-</strong>'}<span class="rp-type-ord">Order #${escHtml(orderNumber)} · Certificate ${escHtml(String(cert || '-'))}</span></div>
+                        <div class="rp-top">
+                            <div class="rp-card rp-office">
+                                <div class="rp-title"><i data-lucide="file-text"></i> What the Office Asked</div>
+                                ${row('Bags Asked', `<strong>${reqBagsVal.toLocaleString()} Bags</strong>`, `Total bags requested from the lots.`)}
+                                ${row('KG Asked', `<strong>${officeKg.toLocaleString()} KG</strong>`, `Total KG requested from the lots.`)}
+                                ${row('KG Expected', `<strong>${expectedKg.toLocaleString()} KG</strong>`, `Expected Output: ${fmt(reqBagsVal)} requested bags × ${fmt(currentBagKg)} KG per bag = <b>${fmt(expectedKg)} KG</b>. This is what the factory should finish with.`)}
+                                ${row('KG per Bag Asked', `<strong>${fmt(currentBagKg)} KG</strong>`, `Bag size set on the Request page.`)}
+                                ${row('Bags Ordered', `<strong>${officeBag.toLocaleString()} Bags</strong>`, `Bags ordered originally.`)}
+                            </div>
+                            <div class="rp-card rp-factory">
+                                <div class="rp-title"><i data-lucide="factory"></i> What the Factory Made</div>
+                                ${row('Bags Received', `<strong>${factoryBagsVal.toLocaleString()} Bags</strong> ${dTag(bagDiff, 'bags')}`, `Bags the factory physically received (compared with requested bags).`)}
+                                ${row('KG Received', `<strong>${factoryKg.toLocaleString()} KG</strong> ${dTag(kgDiff, 'KG')}`, `KG the factory physically received (compared with requested KG).`)}
+                                ${row('Good KG Made', `<strong class="${!kgOK ? 'text-red' : baseColor}">${finalProcessedKg.toLocaleString()} KG</strong> ${dTag(finalDiff, 'KG')}`, `Good KG produced, compared with the expected Final Export of <b>${fmt(expectedKg)} KG</b>.`)}
+                                ${row('KG per Bag Made', `<strong>${Number(avgKgBag).toLocaleString(undefined, { maximumFractionDigits: 4 })} KG</strong>`, `Final processed KG (${fmt(finalProcessedKg)}) divided by final processed bags (${fmt(finalProcessedBag)}).`)}
+                                ${row('Good Bags Made', `<strong class="${ev.short ? 'text-red' : baseColor}">${finalProcessedBag.toLocaleString()} Bags</strong> ${dTag(finalProcessedBag - officeBag, 'bags')}`, `Good bags produced, compared with the order bags.`)}
+                            </div>
+                        </div>
+
+                        <div class="rp-bottom-title">More Numbers</div>
+                        <div class="rp-grid">
+                            ${row('Waste KG', `<strong class="${baseColor}">${totalRej.toLocaleString()} KG</strong>`, totalRej > 0 ? `<b>${fmt(totalRej)}</b> was thrown out as bad or unusable.` : `Nothing was rejected for this order.`)}
+                            ${row('Extra Bags (Limut)', `<strong class="${(ev.short || limutVal < 0) ? 'text-red' : baseColor}">${limutVal.toLocaleString()} Bags</strong>`, `Final processed bags (${fmt(finalProcessedBag)}) minus the order bags (${fmt(officeBag)}) = <b>${fmt(limutVal)}</b>. Extra bags go to Arrival as Limut.`)}
+                            ${row('Total KG Out', `<strong class="${baseColor}">${totalExpectedOutput.toLocaleString()} KG</strong>`, `Good coffee (${fmt(finalProcessedKg)}) + rejected (${fmt(totalRej)}) = <b>${fmt(totalExpectedOutput)} KG</b>.`)}
+                            ${row('Total Yield %', `<strong class="${ev.orderedLow ? 'text-red' : baseColor}">${(orderedPct * 100).toFixed(2)}%</strong>`, `Everything that came out (${fmt(totalExpectedOutput)}) compared with what the factory received (${fmt(factoryKg)}).`)}
+                            ${row('Good Yield %', `<strong class="${ev.actualLow ? 'text-red' : baseColor}">${(actualPct * 100).toFixed(2)}%</strong>`, `Good coffee (${fmt(finalProcessedKg)}) out of what was received (${fmt(factoryKg)}) = <b>${pctText(actualPct)}</b>.`)}
+                            ${row('Waste %', `<strong class="${baseColor}">${(rejectPct * 100).toFixed(2)}%</strong>`, `Rejected (${fmt(totalRej)}) out of what the office asked for (${fmt(officeKg)}) = <b>${pctText(rejectPct)}</b>.`)}
+                            ${row('Good − Waste %', `<strong class="${baseColor}">${(netDiffPct * 100).toFixed(2)}%</strong>`, `The good share (${pctText(actualPct)}) minus the rejected share (${pctText(rejectPct)}) = <b>${pctText(netDiffPct)}</b>.`)}
+                        </div>`;
+
+                        document.getElementById('reportGridContent').innerHTML = html;
+                        
+                        // Re-initialize icons since we injected new HTML containing <i data-lucide="...">
+                        setTimeout(() => lucide.createIcons(), 10);
+                        document.getElementById('advancedReportSection').classList.remove('hidden');
+                        document.getElementById('formInputsContainer').classList.add('hidden');
+                        document.getElementById('modalTitleText').innerText = "Processing Report (Completed)";
+                        document.getElementById('formFooter').classList.add('hidden');
+                    } else {
+                        document.getElementById('advancedReportSection').classList.add('hidden');
+                        document.getElementById('formInputsContainer').classList.remove('hidden');
+                        setExecutionFormLocked(false);
+                        calcLosses();
+                        calcFinalDiff();
+                        document.getElementById('modalTitleText').innerText = "Log Processing";
+                        document.getElementById('formFooter').classList.remove('hidden');
+                        calcTotalReject();
+                    }
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        function setExecutionFormLocked(isLocked) {
+            ['facType', 'facExportWt', 'facExpBags', 'facUnder', 'facUnderNote', 'facFinalBag', 'facFinalKg', 'm_bag', 'm_pre', 'm_des', 'm_gra', 'm_grv', 'm_col', 'm_nif', 'm_tir', 'm_kac', 'm_diq'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.readOnly = isLocked;
+                    el.disabled = isLocked && el.tagName === 'SELECT';
+                    if(isLocked) el.classList.remove('must-fill');
+                    else if(id !== 'facUnderNote' && (el.tagName === 'INPUT' || el.tagName === 'SELECT')) el.classList.add('must-fill');
+                }
+            });
+        }
+
+        function openFactoryModal() {
+            document.getElementById('factoryForm').reset();
+            document.getElementById('factoryModal').classList.add('active');
+            document.getElementById('totalRejectSum').innerText = '0';
+            document.getElementById('rejectNote').innerText = '';
+            document.getElementById('floatWtValue').innerText = '0';
+            document.getElementById('modalOrderChip').innerText = '';
+            document.getElementById('advancedReportSection').classList.add('hidden');
+            document.getElementById('formInputsContainer').classList.remove('hidden');
+            document.getElementById('formFooter').classList.remove('hidden');
+            document.getElementById('statusExplanationBox').classList.add('hidden');
+            document.getElementById('kgLossBadge').innerText = '0 KG';
+            document.getElementById('bagLossBadge').innerText = '0 Bags';
+            document.getElementById('finalDiffBadge').innerText = '0 KG';
+            document.getElementById('returnBanner').classList.add('hidden');
+            delete document.getElementById('facUnder').dataset.touched;
+            document.getElementById('underNoteGroup').classList.add('hidden');
+            document.getElementById('limutBadge').innerText = '0 Bags';
+            document.getElementById('submitBtn').textContent = 'Save Processing';
+            currentOrderBag = 0;
+            const delBtn = document.getElementById('btnDeleteFac');
+            if(delBtn) { delBtn.classList.add('hidden'); delete delBtn.dataset.id; }
+        }
+        function closeFactoryModal() { document.getElementById('factoryModal').classList.remove('active'); }
+        function clearPulse(el) { if(el.value) el.classList.remove('must-fill'); else el.classList.add('must-fill'); }
+        function toggleStages(val) { 
+            const cont = document.getElementById('stagesContainer'); 
+            const rVal = String(val).toLowerCase();
+            if(rVal === 'yes' || rVal === 'true') cont.classList.remove('hidden'); 
+            else cont.classList.add('hidden'); 
+        }
+
+        async function loadFactoryData() {
+            try {
+                const [reqs, facs] = await Promise.all([
+                    pb.collection('inv_requests').getFullList({ sort: '-created', requestKey: null }),
+                    pb.collection('fac_processing').getFullList({ requestKey: null })
+                ]);
+                facRaw = facs;
+                const reqGroups = {};
+                let sumProcessedBag = 0, sumProcessedKg = 0, sumRejected = 0, countWaiting = 0, countFinished = 0, countDefect = 0;
+
+                reqs.forEach(r => {
+                    if (!r.order_number) return;
+                    if (!reqGroups[r.order_number]) {
+                        reqGroups[r.order_number] = { ordered_date: r.created, order_number: r.order_number, order_weight: r.order_weight || 0, type: r.coffee_type || '', req_weight: 0, req_bags: 0, isProcessed: false };
+                    }
+                    reqGroups[r.order_number].req_weight += (r.req_weight || 0);
+                    reqGroups[r.order_number].req_bags += (r.req_bags || 0);
+                });
+
+                const counted = new Set();
+                facs.forEach(f => {
+                    const g = f.order_number && reqGroups[f.order_number];
+                    if (!g || counted.has(f.order_number)) return;
+                    counted.add(f.order_number);
+                    if (f.fac_status === 'Returned' || f.fac_status === 'Resumed') { g.fac_id = f.id; g.fac_status = f.fac_status; return; }
+                    g.isProcessed = true; g.fac_id = f.id;
+                    g.fac_kg = f.actual_weight_export || 0; g.fac_bags = f.actual_export_bags || 0;
+                    g.final_kg = f.final_processed_kg || 0; g.final_bag = f.final_processed_bag || 0;
+                    g.reject = rejectTotalOf(f);
+                    g.type = f.coffee_type || g.type;
+                    g.limut = parseNum(f.limut);
+                    const ev = evalDefect(f, g.order_weight);
+                    g.defect = ev.defect; g.defectWhy = ev.why; g.isPassed = !ev.defect;
+                    sumProcessedBag += g.fac_bags; sumProcessedKg += g.fac_kg; sumRejected += g.reject;
+                });
+
+                factoryData = Object.values(reqGroups).sort((a, b) => new Date(b.ordered_date) - new Date(a.ordered_date));
+                factoryData.forEach(r => { if (r.isProcessed) { countFinished++; if (r.defect) countDefect++; } else countWaiting++; });
+                renderTable();
+            } catch (e) { console.error(e); }
+        }
+
+        const statusText = r => r.isProcessed ? (r.defect ? 'Defect' : 'Ready for Dispatch')
+            : (r.fac_status === 'Returned' ? 'Returned to Request' : (r.fac_status === 'Resumed' ? 'Back from Request' : 'Waiting'));
+
+        function rowCells(r) {
+            return [
+                r.ordered_date.split(' ')[0],
+                r.order_number,
+                r.type || '',
+                fmt(r.order_weight > 0 ? r.order_weight : r.req_weight),
+                fmt(r.req_bags),
+                r.isProcessed ? fmt(r.fac_bags) : '',
+                r.isProcessed ? fmt(r.final_bag) : '',
+                r.isProcessed ? fmt(r.limut) : '',
+                r.isProcessed ? fmt(r.reject) : '',
+                statusText(r)
+            ];
+        }
+
+        function renderTable() {
+            const term = document.getElementById('globalSearch').value.trim();
+            document.getElementById('clearSearch').classList.toggle('hidden', !term);
+            const hl = (c, i) => highlightText(c[i], term);
+            const ICON = { new: 'clock', defect: 'alert-triangle', clean: 'check-circle-2' };
+            const card = (r, kind) => {
+                const c = rowCells(r), done = r.isProcessed;
+                const typ = r.type ? `<span class="tpill ${/^Natural/.test(r.type) ? 'nat' : 'was'}">${hl(c, 2)}</span>` : '';
+                const note = kind === 'new' && r.fac_status ? `<span class="pf-pill ${r.fac_status === 'Resumed' ? 'green' : 'orange'}">${escHtml(statusText(r))}</span>` : '';
+                const del = done ? `<button class="icon-btn" title="Delete record" onclick="pfDel('${r.fac_id}', event)"><i data-lucide="trash-2"></i></button>` : '';
+                return `<div class="fc pf-${kind}" title="Click for full details" onclick="openReqDetail('${escHtml(r.order_number)}')">
+                    <div class="pf-ico"><i data-lucide="${ICON[kind]}"></i></div>
+                    <div class="pf-main"><div class="pf-ord">Order #${hl(c, 1)}</div><div class="pf-meta"><span>${hl(c, 0)}</span>${typ}${note}</div></div>
+                    <div class="pf-bags"><b>${done ? hl(c, 6) : hl(c, 3)}</b><small>bags</small></div>${del}
+                </div>`;
+            };
+            const list = factoryData.filter(r => rowMatches(rowCells(r), term));
+            const groups = { New: list.filter(r => !r.isProcessed), Def: list.filter(r => r.isProcessed && r.defect), Ok: list.filter(r => r.isProcessed && !r.defect) };
+            const kinds = { New: 'new', Def: 'defect', Ok: 'clean' }, empty = { New: 'No new orders.', Def: 'No defects.', Ok: 'Nothing finished yet.' };
+            Object.keys(groups).forEach(k => {
+                const g = groups[k], bags = g.reduce((t, r) => t + (k === 'New' ? r.req_bags : r.final_bag), 0), kg = g.reduce((t, r) => t + (k === 'New' ? r.req_weight : r.final_kg), 0);
+                document.getElementById('pf' + k + 'List').innerHTML = g.map(r => card(r, kinds[k])).join('') || `<div class="empty-state">${term ? 'No match.' : empty[k]}</div>`;
+                document.getElementById('pf' + k + 'Cnt').textContent = g.length;
+                document.getElementById('pf' + k + 'Sub').textContent = `${fmt(bags)} bags · ${fmt(kg)} KG`;
+            });
+            homeCount('hPfCnt', groups.New.length);
+            lucide.createIcons();
+        }
+
+        async function pfDel(id, e) {
+            if(e) e.stopPropagation();
+            if(confirm('Delete this processed record?')) { 
+                await pb.collection('fac_processing').delete(id); 
+                await loadFactoryData(); 
+            } 
+        }
+
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            const underYes = document.getElementById('facUnder').value === 'Yes';
+            const stage = id => parseNum(document.getElementById(id).value);
+            
+            const d = {
+                ordered_date: new Date(document.getElementById('facDate').value).toISOString(),
+                order_number: document.getElementById('facOrder').value,
+                certificate_number: parseInt(document.getElementById('facCert').value) || 0,
+                coffee_type: document.getElementById('facType').value,
+                weight_processing: parseNum(document.getElementById('facProcWt').value),
+                req_bags: parseNum(document.getElementById('facReqBags').value),
+                actual_weight_export: parseNum(document.getElementById('facExportWt').value),
+                actual_export_bags: parseNum(document.getElementById('facExpBags').value),
+                limut: String(parseNum(document.getElementById('facLimut').value)),
+                under_export: document.getElementById('facUnder').value,
+                under_weight_reason: underYes ? document.getElementById('facUnderNote').value.trim() : '',
+                fac_status: underYes ? 'Returned' : 'Done',
+                final_processed_bag: parseNum(document.getElementById('facFinalBag').value),
+                final_processed_kg: parseNum(document.getElementById('facFinalKg').value),
+                reject: 'Yes', // Hardcoded for backward database compatibility
+                bag_mark: stage('m_bag'), 
+                pre_cleaner: stage('m_pre'),
+                destoner: stage('m_des'), 
+                polisher: 0,
+                grader: stage('m_gra'), 
+                gravity: stage('m_grv'),
+                color_sorter: stage('m_col'),
+                nifas: stage('m_nif'),
+                tiregi_elevator: stage('m_tir'),
+                kacha: stage('m_kac'),
+                diqa: stage('m_diq')
+            };
+            try { 
+                const existing = await pb.collection('fac_processing').getFullList({ filter: `order_number="${d.order_number}"`, requestKey: null });
+                let rec;
+                if(existing.length > 0) {
+                    rec = await pb.collection('fac_processing').update(existing[0].id, d);
+                } else {
+                    rec = await pb.collection('fac_processing').create(d);
+                }
+                if (!('nifas' in rec) && confirm('To save the new Reject types (ንፋስ, ጥረጊ, etc.), the database needs 4 new fields.\nAdd them now?')) {
+                    await upgradeCollection('fac_processing', [['nifas', 'number'], ['tiregi_elevator', 'number'], ['kacha', 'number'], ['diqa', 'number']]);
+                    await pb.collection('fac_processing').update(rec.id, { nifas: d.nifas, tiregi_elevator: d.tiregi_elevator, kacha: d.kacha, diqa: d.diqa });
+                }
+                if (underYes) showToast('Sent back to Request');
+                const fb = d.final_processed_bag, fk = d.final_processed_kg;
+                if (underYes) {
+                    await logOrder(d.order_number, 'Returned to Request', `${d.under_weight_reason || 'No note'} · Final ${fb.toLocaleString()} bags vs order ${(currentOrderBag || 0).toLocaleString()} · Limut ${d.limut}`, { bags: fb, kg: fk });
+                } else {
+                    const ev = evalDefect(d, currentOrderBag || 0);
+                    await logOrder(d.order_number, ev.defect ? 'Processed · Defect' : 'Processed', `Final ${fb.toLocaleString()} bags · ${fk.toLocaleString()} KG · Limut ${d.limut} · ${d.coffee_type || '-'}${ev.defect ? ' · ' + ev.why.join(' ') : ''}`, { bags: fb, kg: fk });
+                }
+                closeFactoryModal(); 
+                await loadFactoryData(); 
+            }
+            catch(err) { 
+                console.error("Submission failed payload:", d, err);
+                alert('Error saving data. Check console for details.'); 
+            }
+        }
+    
+// ── CLEAN COLORED EXCEL (ExcelJS) ──
+function xlAddSheet(wb, name, tab, head, tint, title, cols, rows) {
+    const thin = { style: 'thin', color: { argb: 'FFD9CFC4' } };
+    const B = { top: thin, left: thin, bottom: thin, right: thin };
+    const solid = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+    const ws = wb.addWorksheet(name, { properties: { tabColor: { argb: tab } }, views: [{ state: 'frozen', ySplit: 3, showGridLines: false }] });
+    cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w || 14; });
+    ws.mergeCells(1, 1, 1, cols.length);
+    const t = ws.getCell(1, 1);
+    t.value = title + '   ·   ' + new Date().toLocaleDateString('en-GB');
+    t.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
+    t.fill = solid(head);
+    t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws.getRow(1).height = 30;
+    const hr = ws.getRow(3); hr.height = 28;
+    cols.forEach((c, i) => {
+        const cell = hr.getCell(i + 1);
+        cell.value = c.h;
+        cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+        cell.fill = solid(head);
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = B;
+    });
+    rows.forEach((r, ri) => {
+        const row = ws.getRow(4 + ri); row.height = 20;
+        cols.forEach((c, i) => {
+            const cell = row.getCell(i + 1);
+            const v = c.v(r);
+            cell.value = (v === undefined || v === null || v === '') ? null : v;
+            cell.border = B;
+            cell.font = { size: 10 };
+            cell.fill = solid(ri % 2 ? 'FFFFFFFF' : tint);
+            cell.alignment = { vertical: 'middle', horizontal: c.num ? 'right' : (c.center ? 'center' : 'left') };
+            if (c.num) cell.numFmt = c.fmt || '#,##0.00';
+            if (c.fill) { const f = c.fill(r); if (f) { cell.fill = solid(f); cell.font = { size: 10, bold: true }; } }
+            if (c.color) { const k = c.color(r); if (k) cell.font = { size: 10, bold: true, color: { argb: k } }; }
+        });
+    });
+    if (rows.length && cols.some(c => c.sum)) {
+        const tr = ws.getRow(4 + rows.length); tr.height = 24;
+        cols.forEach((c, i) => {
+            const cell = tr.getCell(i + 1);
+            cell.fill = solid(head); cell.border = B;
+            cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: c.num ? 'right' : 'left' };
+            if (i === 0) cell.value = 'TOTAL';
+            else if (c.sum) {
+                const L = ws.getColumn(i + 1).letter;
+                cell.value = { formula: 'SUBTOTAL(109,' + L + '4:' + L + (3 + rows.length) + ')', result: rows.reduce((s, r) => s + (+c.v(r) || 0), 0) };
+                cell.numFmt = c.fmt || '#,##0.00';
+            }
+        });
+    }
+    ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3 + Math.max(rows.length, 1), column: cols.length } };
+    return ws;
+}
+async function xlDownload(wb, filename) {
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+async function exportFactoryXlsx() {
+    if (typeof ExcelJS === 'undefined') { showToast('Excel library not loaded - check internet'); return; }
+    try {
+        const wb = new ExcelJS.Workbook(); wb.creator = 'Processing Plant'; wb.created = new Date();
+        const typeFill = t => /^Natural/.test(t || '') ? 'FFE6D3C5' : (/^Washed/.test(t || '') ? 'FFCFE3C6' : null);
+        const kg2 = { num: true, fmt: '#,##0.00' }, int0 = { num: true, fmt: '#,##0' };
+        const N = v => Number(v) || 0;
+
+        xlAddSheet(wb, 'Orders', 'FF4F6F48', 'FF4F6F48', 'FFF1F7EC', 'Processing Plant - Orders', [
+            { h: 'Ordered Date', w: 14, v: r => r.ordered_date.split(' ')[0] },
+            { h: 'Order #', w: 11, center: true, v: r => r.order_number },
+            { h: 'Type', w: 12, center: true, v: r => r.type, fill: r => typeFill(r.type) },
+            { h: 'Order Bag', w: 12, ...int0, sum: true, v: r => r.order_weight > 0 ? r.order_weight : r.req_weight },
+            { h: 'Requested Bags', w: 15, ...int0, sum: true, v: r => r.req_bags },
+            { h: 'Factory Bags', w: 14, ...int0, sum: true, v: r => r.isProcessed ? r.fac_bags : null },
+            { h: 'Final Bags', w: 12, ...int0, sum: true, v: r => r.isProcessed ? r.final_bag : null },
+            { h: 'Limut (Bags)', w: 13, ...int0, sum: true, v: r => r.isProcessed ? r.limut : null, color: r => r.isProcessed ? (r.limut < 0 ? 'FFB03A2E' : (r.limut > 0 ? 'FF2F7A48' : null)) : null },
+            { h: 'Rejected (KG)', w: 15, ...kg2, sum: true, v: r => r.isProcessed ? r.reject : null },
+            { h: 'Status', w: 22, center: true, v: r => statusText(r), fill: r => { const t = statusText(r); return t === 'Defect' ? 'FFF4C7C1' : (t === 'Ready for Dispatch' ? 'FFCDE8D3' : 'FFF8E2C4'); } }
+        ], factoryData);
+
+        const done = (facRaw || []).filter(x => x.order_number && x.fac_status !== 'Returned' && x.fac_status !== 'Resumed');
+        const orderBagOf = o => { const g = factoryData.find(x => x.order_number === o); return g ? g.order_weight : 0; };
+
+        xlAddSheet(wb, 'Reject Breakdown', 'FF8B6B58', 'FF8B6B58', 'FFF7EFE6', 'Reject Breakdown (KG)', [
+            { h: 'Order #', w: 11, center: true, v: f => f.order_number },
+            { h: 'Type', w: 12, center: true, v: f => f.coffee_type, fill: f => typeFill(f.coffee_type) },
+            { h: 'Bag Mark Printing', w: 14, ...kg2, sum: true, v: f => N(f.bag_mark) || null },
+            { h: 'Pre Cleaner', w: 13, ...kg2, sum: true, v: f => N(f.pre_cleaner) || null },
+            { h: 'Destoner', w: 13, ...kg2, sum: true, v: f => N(f.destoner) || null },
+            { h: '\u1240\u132d\u1295 \u1230\u1263\u122b', w: 14, ...kg2, sum: true, v: f => N(f.gravity) || null },
+            { h: '\u1242\u1295\u132c', w: 12, ...kg2, sum: true, v: f => N(f.grader) || null },
+            { h: '\u12c8\u134d\u122b\u121d \u1230\u1263\u122b \u12a5\u1293 \u132d\u1245\u122d', w: 20, ...kg2, sum: true, v: f => N(f.color_sorter) || null },
+            { h: '\u1243\u132b', w: 12, ...kg2, sum: true, v: f => N(f.kacha) || null },
+            { h: '\u1295\u134b\u1235', w: 12, ...kg2, sum: true, v: f => N(f.nifas) || null },
+            { h: '\u12a4\u120a\u126c\u1270\u122d \u1325\u122b\u130a', w: 16, ...kg2, sum: true, v: f => N(f.tiregi_elevator) || null },
+            { h: '\u12f1\u1243', w: 12, ...kg2, sum: true, v: f => N(f.diqa) || null },
+            { h: 'Total Reject', w: 15, ...kg2, sum: true, v: f => rejectTotalOf(f), color: f => rejectTotalOf(f) > 0 ? 'FFB03A2E' : null }
+        ], done);
+
+        const perf = done.map(f => ({ f, ev: evalDefect(f, orderBagOf(f.order_number)), rej: rejectTotalOf(f) }));
+        xlAddSheet(wb, 'Performance', 'FFB98146', 'FFB98146', 'FFFCF1DE', 'Processing Performance & Defect Check', [
+            { h: 'Order #', w: 11, center: true, v: p => p.f.order_number },
+            { h: 'Type', w: 12, center: true, v: p => p.f.coffee_type, fill: p => typeFill(p.f.coffee_type) },
+            { h: 'Received KG', w: 14, ...kg2, sum: true, v: p => N(p.f.actual_weight_export) },
+            { h: 'Final KG', w: 14, ...kg2, sum: true, v: p => N(p.f.final_processed_kg) },
+            { h: 'Reject KG', w: 13, ...kg2, sum: true, v: p => p.rej },
+            { h: 'Total Output KG', w: 16, ...kg2, sum: true, v: p => N(p.f.final_processed_kg) + p.rej },
+            { h: 'Actual %', w: 11, num: true, fmt: '0.00%', v: p => p.ev.actualPct },
+            { h: 'Ordered %', w: 11, num: true, fmt: '0.00%', v: p => p.ev.orderedPct },
+            { h: 'Minimum %', w: 11, num: true, fmt: '0%', v: p => p.ev.min || null },
+            { h: 'Result', w: 14, center: true, v: p => p.ev.defect ? 'Defect' : 'Optimal', fill: p => p.ev.defect ? 'FFF4C7C1' : 'FFCDE8D3' },
+            { h: 'Reason', w: 70, v: p => p.ev.why.join(' ') }
+        ], perf);
+
+        await xlDownload(wb, 'Processing_Plant_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+        showToast('Excel report downloaded');
+    } catch (e) { console.error(e); alert('Excel export failed: ' + (e.message || e)); }
+}
+
+
+        Object.assign(window, { calcFinalDiff, calcLimut, calcLosses, calcTotalReject, clearPulse, clearSearchBox, closeFactoryModal, pfDel, exportFactoryXlsx, formatNumberInput, handleFinalBagsInput, handleFormSubmit, openReqDetail, renderTable, syncFinalBagKg, toggleUnder, loadFactoryData });
+    })();
+    </script>
+
+<script src="demo-bar.js"></script>
+</body>
+</html>

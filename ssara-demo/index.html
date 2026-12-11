@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S-Sara Coffee ERP · Cloud demo</title><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#2b201a;background:radial-gradient(1200px 600px at 10% -10%,#f3e3cc,transparent),radial-gradient(900px 500px at 110% 10%,#dfeede,transparent),#f7f1e7;display:flex;align-items:center;justify-content:center;padding:24px}
+.box{width:min(920px,100%)}h1{margin:0 0 6px;font-size:30px}p.sub{margin:0 0 22px;color:#6f6157;font-size:16px;line-height:1.5}
+.ws{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px solid #eadfcf;border-radius:18px;padding:12px 16px;margin-bottom:18px;font-size:15px}
+.ws input{font:inherit;border:1px solid #d9cbb8;border-radius:999px;padding:8px 14px;min-width:200px}
+.ws button,.reset{border:0;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;background:#5b3d32;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+a.card{display:block;text-decoration:none;color:inherit;background:#fff;border:1px solid #eadfcf;border-radius:22px;padding:22px;box-shadow:0 10px 30px rgba(91,61,50,.08);transition:.15s}
+a.card:hover{transform:translateY(-3px);box-shadow:0 16px 36px rgba(91,61,50,.14)}
+.card .ic{font-size:34px}.card b{display:block;font-size:20px;margin:8px 0 4px}.card span{color:#6f6157;font-size:14px;line-height:1.45}
+.note{margin-top:18px;font-size:13.5px;color:#7c6e63;line-height:1.6}.reset{background:#efe6da;color:#5b3d32;margin-top:10px}
+</style></head><body><div class="box">
+<h1>☁ S-Sara Coffee ERP — cloud demo</h1>
+<p class="sub">The full system online: office, site operations and the GM dashboard, all sharing one cloud database. Open it on several phones and computers at the same time — a change on one shows on the others within a second.</p>
+<div class="ws">Company workspace: <b id="cur"></b>
+  <input id="ws" placeholder="your company name" maxlength="40"><button onclick="setWs()">Use my own workspace</button></div>
+<div class="grid">
+  <a class="card" href="Office.html"><div class="ic">🏢</div><b>Office</b><span>Finance, arrivals, warehouse, requests, Excel import, cash flow, reports</span></a>
+  <a class="card" href="Operations.html"><div class="ic">🚚</div><b>Operations (site)</b><span>Site arrival quality exam and processing factory</span></a>
+  <a class="card" href="gm.html"><div class="ic">📊</div><b>GM dashboard</b><span>Live totals for the manager, new-data alerts, Telegram reports. Add it to the phone's home screen.</span></a>
+</div>
+<button class="reset" onclick="resetWs()">↺ Reset this workspace to the sample data</button>
+<div class="note">Each workspace is separate: give every company its own name above (it becomes part of the link, for example <i>…/index.html?ws=abc-coffee</i>). This is a test copy on free hosting — please don't put real company secrets in it.</div>
+</div>
+<script src="config.js"></script><script src="seed.js"></script><script src="pb-cloud.js"></script>
+<script>
+const ws = window.SSARA_WS; document.getElementById('cur').textContent = ws;
+document.querySelectorAll('a.card').forEach(a => a.href = a.getAttribute('href') + '?ws=' + encodeURIComponent(ws));
+function setWs(){ const v = document.getElementById('ws').value.toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40); if(!v) return; location.href = 'index.html?ws=' + encodeURIComponent(v); }
+async function resetWs(){ if(!confirm('Delete everything in workspace "' + ws + '" and load the sample data again?')) return; await SSARA_RESET(); alert('Done'); }
+new PocketBase('cloud').collection('fin_site').getList(1,1).catch(()=>{});   // creates sample data for a new workspace
+</script>
+</body></html>
